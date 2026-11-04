@@ -4,7 +4,7 @@ Original, open-source agents for researching a digital product, creating a draft
 
 **Status: v0.3 engineering preview.** Includes a local dashboard, research and creator discovery, three selectable AI outlines, editable product drafts, reviewable AI revisions, chapter/evidence diagnostics, original product-page templates, campaign review and inbox sync, checkout/delivery, analytics and explicitly approved partner-transfer submission. It is not a turnkey income system. Live payment, email, search and public hosting require your own accounts and verification. Model-written drafts require editorial review. Test/demo transactions are separated from actual receipts.
 
-Start the service and open **http://127.0.0.1:8787/studio**. Unlock it using your private `OSA_API_TOKEN`. Read the [v0.3 product workflow](docs/V0.3.md) and [account/hosting setup guide](docs/V0.2.md).
+For local setup and the Studio workflow, read the [v0.3 product workflow](docs/V0.3.md) and [account/hosting setup guide](docs/V0.2.md).
 
 Personal Outlook.com users: the optional [Microsoft OAuth connector](docs/OUTLOOK.md) uses browser sign-in and encrypted token storage, not a mailbox password. Registration and owner consent are required; installation does not enable sending.
 
