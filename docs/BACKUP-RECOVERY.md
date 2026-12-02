@@ -1,6 +1,6 @@
 # Backup and recovery
 
-The dashboard stays private. A public sW1TE catalog is not required. Individual creator invitations, payment links and delivery links still need a reachable backend when used remotely. Razorpay must be able to POST signed notifications to its HTTPS webhook endpoint. A hosted service address can provide this; buying a domain is optional.
+The dashboard stays private. A public sW1TE catalog is not required. Individual creator invitations, checkout links and delivery links still need a reachable backend when used remotely. Whop sends signed payment notifications to the HTTPS webhook endpoint. A hosted service address can provide this; buying a domain is optional.
 
 From the repository folder, take an online snapshot into a new folder:
 

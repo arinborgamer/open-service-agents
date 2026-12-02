@@ -51,7 +51,7 @@ def main():
         except urllib.error.HTTPError as exc:
             if exc.code != 404:
                 raise
-            result = api("/user/repos", {"name": REPO, "description": "Open-source digital-product, creator-partnership and fulfillment agents. Local AI, durable automation, Razorpay. No Whop.",
+            result = api("/user/repos", {"name": REPO, "description": "Open-source digital-product, creator-partnership and fulfillment agents. Local AI, durable automation, Whop checkout.",
                         "private": False, "has_issues": True, "has_wiki": False, "has_projects": False, "auto_init": False})
             print(json.dumps({"url": result["html_url"], "created": True}))
     elif args.action == "release":

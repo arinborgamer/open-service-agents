@@ -6,7 +6,7 @@ Updated 30 November 2026, 17:51 IST. User approved CREATOR-PRODUCT-QUALITY-PLAN.
 
 The user clarified that the market is **all creator niches**, not just education. User confirmed there is no agreed creator or buyer yet. KYC and bank verification are reported complete; the app still has test payment credentials/live off, mail off, a localhost public URL and Instagram disabled. No sale is verified.
 
-The first shared rollout is now implemented. Read docs/CREATOR-QUALITY-ROLLOUT.md for exact changes and evidence; docs/RAZORPAY-LIVE-NEXT-STEPS.md covers live keys, Dashboard Payment Links as a manual alternative, public hosting/delivery blockers and the deferred Instagram account step.
+The first shared rollout is implemented. Read docs/CREATOR-QUALITY-ROLLOUT.md for the product workflow and docs/WHOP-LIVE-NEXT-STEPS.md for payment prerequisites, attribution limits and deployment requirements.
 
 Files changed beyond the earlier prototype: new reading.py and creator_layout.py; product_design.py (new creator layout, NEW_DEFAULT for new projects while historical DEFAULT stays editorial), projects.py (new-project identity), pipeline.py/gemini.py (niche-specific grounded writing), quality.py (review findings), workspace.js/creator.js/creator.html/index.html (new option and general audience examples). New tests: test_reading.py/test_creator_layout.py and tests/creator_layout.cjs; collaboration tests now explicitly cover new/default/legacy identity behavior.
 

@@ -11,7 +11,7 @@ class ImageSetupTests(unittest.TestCase):
         self.temp=tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.path=Path(self.temp.name)/'runtime.env'
-        self.original='OSA_MAIL_ENABLED=false\nOSA_PAYMENT_MODE=test\nOSA_GEMINI_API_KEY=keep-private-fixture\n'
+        self.original='OSA_MAIL_ENABLED=false\nOSA_PAYMENT_MODE=demo\nOSA_GEMINI_API_KEY=keep-private-fixture\n'
         self.path.write_text(self.original)
 
     def test_saves_private_fields_and_owner_plan_declaration_without_network(self):

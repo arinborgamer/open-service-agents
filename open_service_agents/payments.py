@@ -1,6 +1,4 @@
-"""Razorpay checkout, verified fulfillment, revocable access, and gross-share accounting."""
-import base64
-from .brand import BRAND_NAME
+"""Whop checkout, verified fulfillment, revocable access, and gross-share accounting."""
 import hashlib
 import hmac
 import json
@@ -9,7 +7,6 @@ import re
 import time
 import uuid
 from .models import email, identifier
-from .providers import request_json
 from .exports import bundle
 
 
@@ -61,21 +58,23 @@ def download(store, signed):
 
 
 def revenue_split(store, job_id):
-    """Current collaboration terms, or the owner's 60/40 default for a new product."""
+    """Proposed affiliate commission terms, or the workspace default for a new project."""
     store.job(job_id)
     with store.connect() as db:
         row=db.execute('SELECT p.content FROM creator_editions e JOIN creator_projects p ON p.id=e.project_id WHERE e.job_id=?',(job_id,)).fetchone()
     share=json.loads(row['content'])['creator_share_bps'] if row else 6000
-    return {'creator_bps':share,'business_bps':10000-share,'basis':'captured sale amount before payment fees and taxes',
-            'collaboration_linked':bool(row),'automatic_payouts':False}
+    return {'creator_bps':share,'business_bps':10000-share,
+            'basis':'Whop affiliate commission on eligible checkout attributed by the creator code; not a guaranteed net split',
+            'collaboration_linked':bool(row),'automatic_payouts':False,
+            'provider_credit':'Whop may credit eligible, attributed affiliate commissions to the creator balance; verify affiliate status and transaction records.'}
 
 
-def approve_product(store, job_id, pid, amount, currency="INR", partner_bps=None):
+def approve_product(store, job_id, pid, amount, currency="USD", partner_bps=None):
     identifier(pid)
-    if type(amount) is not int or not 100 <= amount <= 100_000_000:
-        raise ValueError("Amount must be an integer in minor units, from 100 to 100000000.")
-    if not isinstance(currency,str) or not re.fullmatch(r"[A-Z]{3}", currency):
-        raise ValueError('Use a three-letter currency code.')
+    if type(amount) is not int or not 50 <= amount <= 100_000_000:
+        raise ValueError("Amount must be USD cents, from 50 to 100000000.")
+    if currency != "USD":
+        raise ValueError("Whop storefront products use USD.")
     if partner_bps is not None and (type(partner_bps) is not int or not 0 <= partner_bps <= 10000):
         raise ValueError("Invalid currency or partner share (basis points 0-10000).")
     job = store.job(job_id)
@@ -104,60 +103,149 @@ def approve_product(store, job_id, pid, amount, currency="INR", partner_bps=None
 
 def checkout(store, pid, customer_email, mode=None):
     customer_email = email(customer_email)
-    mode = mode or os.environ.get("OSA_PAYMENT_MODE", "test")
-    if mode not in ("demo", "test", "live"):
+    mode = mode or os.environ.get("OSA_PAYMENT_MODE", "demo")
+    if mode not in ("demo", "live"):
         raise ValueError("Invalid payment mode.")
     with store.connect() as db:
         p = db.execute("SELECT * FROM products WHERE id=? AND approved=1", (pid,)).fetchone()
     if not p:
         raise ValueError("Product is not approved.")
+    affiliate_code = None
+    if mode != "demo":
+        with store.connect() as db:
+            creator = db.execute("SELECT p.content FROM creator_editions e JOIN creator_projects p ON p.id=e.project_id WHERE e.job_id=?", (p["job_id"],)).fetchone()
+        if creator:
+            affiliate_code = json.loads(creator["content"]).get("whop_affiliate_code")
+        if not affiliate_code:
+            raise ValueError("Add and verify the creator's Whop affiliate code on their project before checkout so the commission is attributed correctly.")
     if mode != "demo" and store.job(p["job_id"])["provider"] == "demo":
         raise ValueError("Demo fixtures cannot be sold through a payment provider.")
-    key = os.environ.get("RAZORPAY_KEY_ID", "")
     if mode != "demo":
-        if not key.startswith("rzp_" + mode + "_") or not os.environ.get("RAZORPAY_KEY_SECRET"):
-            raise ValueError("Razorpay credentials missing or mode mismatch.")
-        if mode == "live" and os.environ.get("OSA_LIVE_PAYMENTS") != "true":
+        if mode != "live" or not os.environ.get("WHOP_API_KEY") or not os.environ.get("WHOP_ACCOUNT_ID"):
+            raise ValueError("Whop live credentials are missing or payment mode is invalid.")
+        if os.environ.get("OSA_LIVE_PAYMENTS") != "true":
             raise ValueError("Live payments have not been enabled.")
     oid = uuid.uuid4().hex
     with store.connect() as db:
         db.execute("INSERT INTO orders(id,product_id,email,amount,currency,state,mode,created) VALUES(?,?,?,?,?,'creating',?,?)",
                    (oid, pid, customer_email, p["amount"], p["currency"], mode, time.time()))
+        if affiliate_code:
+            db.execute("INSERT INTO order_affiliates VALUES(?,?)",(oid,affiliate_code))
     try:
         if mode == "demo":
             response = {"id": "plink_demo_" + oid, "short_url": "demo://" + oid}
         else:
-            auth = base64.b64encode((key + ":" + os.environ["RAZORPAY_KEY_SECRET"]).encode()).decode()
-            response = request_json("https://api.razorpay.com/v1/payment_links", {
-                "amount": p["amount"], "currency": p["currency"], "accept_partial": False,
-                "description": f"{BRAND_NAME} · {pid}", "reference_id": oid, "customer": {"email": customer_email},
-                "notify": {"sms": False, "email": False}, "reminder_enable": False,
-                "notes": {"osa_order_id": oid}}, {"Authorization": "Basic " + auth})
+            from . import whop_client
+            with store.connect() as db:
+                page = db.execute("SELECT content FROM storefronts WHERE product_id=?", (pid,)).fetchone()
+                creator = db.execute("SELECT p.content FROM creator_editions e JOIN creator_projects p ON p.id=e.project_id WHERE e.job_id=?", (p["job_id"],)).fetchone()
+            if not page:
+                raise ValueError("Create the approved digital product page before its Whop listing.")
+            page_content=json.loads(page["content"])
+            creator_content=json.loads(creator["content"]) if creator else {}
+            handle=creator_content.get("name") or pid
+            with store.connect() as db:
+                db.execute("BEGIN IMMEDIATE")
+                catalog = db.execute("SELECT * FROM whop_catalog WHERE product_id=?", (pid,)).fetchone()
+                if catalog is None:
+                    db.execute("INSERT INTO whop_catalog(product_id,state,created) VALUES(?,'creating',?)", (pid,time.time()))
+                    create_catalog = True
+                else:
+                    create_catalog = False
+            if catalog is None and create_catalog:
+                try:
+                    catalog = whop_client.create_creator_catalog(page_content["headline"], page_content["description"], p["amount"] / 100, str(handle))
+                    with store.connect() as db:
+                        db.execute("UPDATE whop_catalog SET provider_product_id=?,variant_id=?,state='ready' WHERE product_id=?", (catalog["product_id"],catalog["variant_id"],pid))
+                except Exception:
+                    with store.connect() as db:
+                        db.execute("UPDATE whop_catalog SET state='uncertain' WHERE product_id=?", (pid,))
+                    raise
+            elif catalog is not None:
+                if catalog["state"] != "ready":
+                    raise ValueError("Whop product creation is pending or uncertain; inspect the Whop dashboard before retrying.")
+                catalog = {"product_id":catalog["provider_product_id"],"variant_id":catalog["variant_id"]}
+            checkout_result = whop_client.create_creator_checkout(
+                page_content["headline"],
+                page_content["description"],
+                p["amount"] / 100,
+                str(handle),
+                affiliate_code=affiliate_code,
+                existing_catalog=catalog,
+            )
+            response = {"id":checkout_result["checkout_id"],"short_url":checkout_result["purchase_url"]}
         with store.connect() as db:
             db.execute("UPDATE orders SET link_id=?,url=?,state='pending' WHERE id=?", (response["id"], response["short_url"], oid))
     except Exception:
         with store.connect() as db:
             db.execute("UPDATE orders SET state='uncertain' WHERE id=?", (oid,))
-        raise ValueError("Checkout outcome uncertain. Inspect Razorpay by reference_id before creating another link.") from None
+        raise ValueError("Checkout outcome uncertain. Inspect Whop before creating another checkout.") from None
     return {"id": oid, "url": response["short_url"], "mode": mode}
 
 
-def webhook(store, raw, signature, event_id, mode=None):
-    mode = mode or os.environ.get("OSA_PAYMENT_MODE", "test")
-    expected = hmac.new(secret("RAZORPAY_WEBHOOK_SECRET").encode(), raw, hashlib.sha256).hexdigest()
-    if not isinstance(signature, str) or not hmac.compare_digest(signature, expected):
-        raise PermissionError("Invalid webhook signature.")
+def webhook(store, raw, signature, event_id, mode=None, *, timestamp=None):
+    mode = mode or os.environ.get("OSA_PAYMENT_MODE", "demo")
+    if mode not in ("demo", "live"):
+        raise ValueError("Whop webhook mode must be demo or live.")
+    if mode != "demo":
+        from whop_sdk.lib.verify_webhook import unwrap
+        secret_value = os.environ.get("WHOP_WEBHOOK_SECRET", "")
+        if not secret_value:
+            raise ValueError("WHOP_WEBHOOK_SECRET is not configured.")
+        try:
+            event = unwrap(raw, headers={"webhook-id":str(event_id or ""), "webhook-timestamp":str(timestamp or ""),
+                          "webhook-signature":str(signature or "")}, key=secret_value)
+        except Exception:
+            raise PermissionError("Invalid Whop webhook signature or timestamp.") from None
+    else:
+        expected = hmac.new(secret("OSA_DOWNLOAD_SECRET").encode(), raw, hashlib.sha256).hexdigest()
+        if not isinstance(signature, str) or not hmac.compare_digest(signature, expected):
+            raise PermissionError("Invalid demo webhook signature.")
+        event = json.loads(raw)
     if not isinstance(event_id, str) or not event_id or len(event_id) > 200:
         raise ValueError("Missing event ID.")
-    event = json.loads(raw)
-    kind = event.get("event")
-    payload = event.get("payload", {})
+    if not isinstance(event, dict):
+        raise ValueError("Invalid Whop event envelope.")
+    kind = event.get("type") if mode != "demo" else event.get("event")
+    payload = event.get("data", {}) if mode != "demo" else event.get("payload", {})
     with store.connect() as db:
         db.execute("BEGIN IMMEDIATE")
         db.execute("CREATE TABLE IF NOT EXISTS revoked_payments (payment_id TEXT PRIMARY KEY)")
         if db.execute("SELECT 1 FROM events WHERE id=?", (mode + ":" + event_id,)).fetchone():
             return {"status": "duplicate"}
-        if kind == "payment_link.paid":
+        if kind == "payment.succeeded":
+            payment = payload
+            metadata = payment.get("metadata") or {}
+            order_id = metadata.get("order_id")
+            checkout_id = payment.get("checkout_configuration_id")
+            order = db.execute("SELECT o.*,p.partner_bps FROM orders o JOIN products p ON p.id=o.product_id WHERE o.id=? OR o.link_id=?", (order_id,checkout_id)).fetchone()
+            amount = payment.get("amount_charged") or payment.get("total") or {}
+            try:
+                paid_minor = int(round(float(amount.get("amount")) * 100))
+            except (TypeError,ValueError):
+                paid_minor = -1
+            if (not order or order["mode"] != "live" or payment.get("status") != "paid"
+                    or payment.get("currency") != "usd" or paid_minor != order["amount"]
+                    or payment.get("account_id") not in (None,os.environ.get("WHOP_ACCOUNT_ID"))):
+                raise ValueError("Whop payment does not match a pending USD checkout.")
+            payment_id = payment.get("id")
+            if not isinstance(payment_id,str) or not payment_id.startswith("pay_"):
+                raise ValueError("Whop payment ID is invalid.")
+            if order["payment_id"] and order["payment_id"] != payment_id:
+                raise ValueError("Order already has another payment.")
+            revoked = db.execute("SELECT 1 FROM revoked_payments WHERE payment_id=?",(payment_id,)).fetchone()
+            if revoked or order["state"] == "refunded":
+                db.execute("UPDATE orders SET state='refunded',payment_id=? WHERE id=?",(payment_id,order["id"]))
+                _cancel_delivery(db,payment_id,mode)
+                db.execute("DELETE FROM ledger WHERE payment_id=?",(payment_id,))
+            else:
+                db.execute("UPDATE orders SET state='paid',payment_id=? WHERE id=?",(payment_id,order["id"]))
+                attributed=db.execute("SELECT 1 FROM order_affiliates WHERE order_id=?",(order["id"],)).fetchone() is not None
+                commission=order["amount"]*order["partner_bps"]//10000 if attributed else 0
+                db.execute("INSERT OR IGNORE INTO ledger VALUES(?,?,?,?,?,?)",(payment_id,order["id"],order["amount"],commission,"USD",mode))
+                body=prepare_delivery(db,'delivery_'+order["id"])
+                db.execute("INSERT OR IGNORE INTO mail(id,recipient,subject,body,state,evidence,due) VALUES(?,?,?,?,?,?,?)",("delivery_"+order["id"],order["email"],"Your digital product",body,"approved","paid order "+order["id"],time.time()))
+        elif mode == "demo" and kind == "payment_link.paid":
             link = payload["payment_link"]["entity"]
             payment = payload["payment"]["entity"]
             order = db.execute("SELECT o.*,p.partner_bps FROM orders o JOIN products p ON p.id=o.product_id WHERE o.link_id=?", (link["id"],)).fetchone()
@@ -176,28 +264,30 @@ def webhook(store, raw, signature, event_id, mode=None):
                 db.execute("UPDATE orders SET state='refunded',payment_id=? WHERE id=?", (payment["id"], order["id"]))
                 _cancel_delivery(db, payment['id'], mode)
                 db.execute("DELETE FROM ledger WHERE payment_id=?", (payment["id"],))
-                db.execute("UPDATE transfers SET state=CASE WHEN state IN ('draft','approved','cancelled') THEN 'cancelled' ELSE 'needs-reconciliation' END,error='Refund/dispute: inspect provider and reverse transfer if needed' WHERE payment_id=? AND mode=?", (payment["id"], mode))
             else:
                 db.execute("UPDATE orders SET state='paid',payment_id=? WHERE id=?", (payment["id"], order["id"]))
-                db.execute("INSERT OR IGNORE INTO ledger VALUES(?,?,?,?,?,?)", (payment["id"], order["id"], order["amount"], order["amount"] * order["partner_bps"] // 10000, order["currency"], mode))
+                attributed = db.execute("SELECT 1 FROM order_affiliates WHERE order_id=?", (order["id"],)).fetchone() is not None
+                commission = order["amount"] * order["partner_bps"] // 10000 if attributed else 0
+                db.execute("INSERT OR IGNORE INTO ledger VALUES(?,?,?,?,?,?)", (payment["id"], order["id"], order["amount"], commission, order["currency"], mode))
                 # Transactional fulfillment uses the checkout email, never an event-supplied address.
                 if mode == "live":
                     body = prepare_delivery(db, 'delivery_' + order['id'])
                     db.execute("INSERT OR IGNORE INTO mail(id,recipient,subject,body,state,evidence,due) VALUES(?,?,?,?,?,?,?)",
                                ("delivery_" + order["id"], order["email"], "Your digital product", body, "approved", "paid order " + order["id"], time.time()))
-        elif kind in ("refund.created", "refund.processed", "payment.refunded", "payment.dispute.created"):
+        elif kind in ("refund.created", "refund.updated", "dispute.created", "payment.dispute.created"):
             if kind.startswith("refund."):
-                payment_id = payload["refund"]["entity"]["payment_id"]
-            elif kind == "payment.dispute.created":
-                payment_id = payload["dispute"]["entity"]["payment_id"]
+                payment_id = payload.get("payment_id") or payload.get("payment",{}).get("id")
+            elif kind in ("dispute.created", "payment.dispute.created"):
+                payment_id = payload.get("payment_id") or payload.get("payment",{}).get("id")
             else:
-                payment_id = payload["payment"]["entity"]["id"]
+                payment_id = payload.get("id")
+            if not payment_id:
+                raise ValueError("Whop refund or dispute event is missing its payment ID.")
             db.execute("INSERT OR IGNORE INTO revoked_payments VALUES(?)", (payment_id,))
             # Conservative: any refund/dispute suspends download and accrued share for manual reconciliation.
             db.execute("UPDATE orders SET state='refunded' WHERE payment_id=? AND mode=?", (payment_id, mode))
             _cancel_delivery(db, payment_id, mode)
             db.execute("DELETE FROM ledger WHERE payment_id=? AND mode=?", (payment_id, mode))
-            db.execute("UPDATE transfers SET state=CASE WHEN state IN ('draft','approved','cancelled') THEN 'cancelled' ELSE 'needs-reconciliation' END,error='Refund/dispute: inspect provider and reverse transfer if needed' WHERE payment_id=? AND mode=?", (payment_id,mode))
         db.execute("INSERT INTO events VALUES(?,?)", (mode + ":" + event_id, time.time()))
     return {"status": "processed"}
 
@@ -207,4 +297,4 @@ def ledger(store):
         rows = [dict(r) for r in db.execute("SELECT mode,currency,SUM(gross) gross_minor,SUM(partner_share) accrued_partner_share_minor FROM ledger GROUP BY mode,currency")]
     for row in rows:
         row['accrued_business_share_minor']=row['gross_minor']-row['accrued_partner_share_minor']
-    return {"basis": "gross receipts before fees/taxes; refunded/disputed receipts excluded; not bank settlements or a wallet", "totals": rows}
+    return {"basis": "Gross receipts from verified payment events. The creator share is an estimate for checkouts created with a stored affiliate code; verify Whop attribution and actual balances in Whop. These totals are not net settlement or proof of payout.", "totals": rows}

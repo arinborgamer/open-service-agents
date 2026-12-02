@@ -78,9 +78,9 @@ class ReaderTests(unittest.TestCase):
         self.assertIsInstance(ingest.refusal({'duration':60},SimpleNamespace(cookies='chrome')),ValueError)
 
     def test_child_environment_excludes_owner_secrets_and_python_hooks(self):
-        with patch.dict(os.environ,{'OSA_API_TOKEN':'private','RAZORPAY_KEY_SECRET':'private','HF_TOKEN':'private','PYTHONPATH':'bad','OPENAI_API_KEY':'private'}):
+        with patch.dict(os.environ,{'OSA_API_TOKEN':'private','WHOP_API_KEY':'private','HF_TOKEN':'private','PYTHONPATH':'bad','OPENAI_API_KEY':'private'}):
             env=integrations.child_env()
-        self.assertFalse(any(key in env for key in ('OSA_API_TOKEN','RAZORPAY_KEY_SECRET','HF_TOKEN','PYTHONPATH','OPENAI_API_KEY')))
+        self.assertFalse(any(key in env for key in ('OSA_API_TOKEN','WHOP_API_KEY','HF_TOKEN','PYTHONPATH','OPENAI_API_KEY')))
         self.assertIn('PATH',env)
 
     def test_video_input_rejects_arbitrary_urls_paths_playlists_and_credentials(self):

@@ -1,6 +1,6 @@
 # Multi-creator build verification — 29 November 2026
 
-The approved build was implemented and the owner Studio reloaded at http://127.0.0.1:8787/studio. No public sW1TE catalog was created. There are zero published product pages. The plan now uses a private operator workspace and individual creator/payment/delivery links. A reachable HTTPS backend is still required for remote use and Razorpay notifications; buying a domain is optional.
+The owner Studio runs locally at http://127.0.0.1:8787/studio. The workspace remains private; public product pages require hosting. Remote checkout and downloads require a reachable HTTPS backend for Whop notifications and fulfillment. No sales or public creator launch are implied by local verification.
 
 ## Verification
 
@@ -9,7 +9,7 @@ The approved build was implemented and the owner Studio reloaded at http://127.0
 - ECC code, Python, JavaScript and security reviews completed. One security-review finding about misleading live-staging wording was corrected and regression-tested. No outstanding scoped findings. Static Python linters were unavailable; no lint pass is claimed.
 - Owner service `/health` reports `owner` and `ok`; unauthenticated `/v1/operations` returns 401. The updated Home card is served.
 - The original three saved jobs and five research candidates remain present. No signed production creator projects are recorded.
-- Current counts: zero active tasks, failed tasks or failed mail. Payment mode remains test; live collection, background email sending and inbox syncing remain disabled.
+- Current counts: zero active tasks, failed tasks or failed mail. Payment mode remains demo; live collection, background email sending and inbox syncing remain disabled.
 - Tests use synthetic agreements, content and payment events. No outreach, live activation, external generation request, real transaction or public publication occurred in this build. Two bounded local-only writing probes ran.
 
 ## Workstream outcomes

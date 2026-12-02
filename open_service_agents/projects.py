@@ -126,6 +126,10 @@ def save(store, data):
              'problem': models.text(data.get('problem'), 'reader problem', 1000),
              'format': data.get('format', 'ebook'), 'chapter_count': data.get('chapter_count', 3),
              'status': status, 'creator_share_bps': share}
+    affiliate_code = _optional(data, 'whop_affiliate_code', 100)
+    if affiliate_code and not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', affiliate_code):
+        raise ValueError('Whop affiliate code may contain only letters, digits, hyphens and underscores.')
+    clean['whop_affiliate_code'] = affiliate_code
     if clean['format'] not in ('ebook', 'workbook', 'course', 'coaching'):
         raise ValueError('Choose a supported product format.')
     if type(clean['chapter_count']) is not int or not 3 <= clean['chapter_count'] <= 12:
@@ -141,6 +145,8 @@ def save(store, data):
             _version(old, data.get('version'))
             if 'creator_share_bps' not in data:
                 clean['creator_share_bps']=old['creator_share_bps']
+            if 'whop_affiliate_code' not in data:
+                clean['whop_affiliate_code']=old.get('whop_affiliate_code','')
             if 'creative_brief' in data:
                 clean['creative_brief'] = models.creative_brief(data['creative_brief'])
             elif 'creative_brief' in old:
@@ -468,7 +474,7 @@ def readiness():
     """Presence/configuration only: never contact a provider or reveal a credential."""
     from . import integrations
     reach_installed = integrations.executable('agent-reach').is_file()
-    payments_configured = all(os.environ.get(k) for k in ('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'))
+    payments_configured = os.environ.get('WHOP_ACCOUNT_ID') == 'biz_Q7Svq5Q5prY27w' and bool(os.environ.get('WHOP_API_KEY'))
     email_configured = all(os.environ.get(k) for k in ('OSA_FROM_EMAIL', 'OSA_SMTP_HOST'))
     instagram_enabled = os.environ.get('OSA_INSTAGRAM_ENABLED') == 'true'
     configured_url = os.environ.get('OSA_PUBLIC_URL', 'http://127.0.0.1:8787')
@@ -476,9 +482,9 @@ def readiness():
     public = urlsplit(configured_url)
     return {'https_address_configured': public.scheme == 'https' and bool(public.hostname),
         'owner_steps': [
-            {'id': 'payments', 'name': "Your parent's Razorpay", 'state': 'Details saved' if payments_configured else 'Needs you',
-             'detail': 'Your parent completes merchant and bank checks. International sales need the appropriate provider approval.',
-             'help': 'Add test API keys privately first, then verify checkout and webhooks. Saved keys are not merchant approval. Bank details belong in Razorpay, not this app.'},
+            {'id': 'payments', 'name': 'Whop storefront and checkout', 'state': 'Details saved' if payments_configured else 'Needs you',
+             'detail': 'Whop hosts checkout and digital delivery. Workspace readiness does not verify account or product approval, affiliate attribution, checkout, or settlement.',
+             'help': 'Set Up Payments.cmd checks WHOP_API_KEY and the Whop workspace in the ignored root .env without changing it. Configure and test the Whop webhook separately.'},
             {'id': 'email', 'name': 'Your business email', 'state': 'Details saved' if email_configured else 'Needs you',
              'detail': 'Choose the address creators will hear from. Sending is ' + ('enabled; verify the mailbox before use.' if os.environ.get('OSA_MAIL_ENABLED') == 'true' else 'off.'),
              'help': 'Use a dedicated address if you want to separate business from personal messages. Connect and test the mailbox before enabling sending; only reviewed messages with an appropriate contact basis may be sent.'},
@@ -494,8 +500,8 @@ def readiness():
          'detail': 'Agent Reach is the default key-free search route. Brave is optional. Hosted search can impose limits.'},
         {'name': 'Email', 'state': 'enabled' if os.environ.get('OSA_MAIL_ENABLED') == 'true' else 'off',
          'detail': 'Only reviewed messages are sent. Sender setup and an authorized contact basis are still required.'},
-        {'name': 'Razorpay', 'state': 'configured' if all(os.environ.get(k) for k in ('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET')) else 'needs-you',
-         'detail': 'Adult merchant onboarding and provider approval are owner steps. Configuration is not settlement verification.'},
+        {'name': 'Whop', 'state': 'configured' if payments_configured else 'needs-you',
+         'detail': 'Configuration presence is not proof of product approval, affiliate attribution, successful checkout, or settlement.'},
         {'name': 'Web & video readers', 'state': 'installed' if reach_installed else 'not-installed',
          'detail': 'See Web & video tools for pinned repos, permission-recorded video tasks and Instagram session readiness.'},
           {'name': 'Hosting', 'state': 'prepared', 'detail': 'Keep your dashboard private. A reachable HTTPS backend is needed for webhooks and delivery links; a public storefront is optional. Independent 24/7 operation needs an online server.'}

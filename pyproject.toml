@@ -9,7 +9,7 @@ description = "Evidence-led digital product, creator partnership, and fulfillmen
 requires-python = ">=3.11"
 license = "MIT"
 readme = "README.md"
-dependencies = ["tzdata>=2025.2,<2028"]
+dependencies = ["tzdata>=2025.2,<2028", "requests>=2.32,<3", "python-dotenv>=1.0,<2", "whop-sdk>=1.0.11,<2"]
 
 [project.optional-dependencies]
 pdf = ["reportlab>=4.4,<5"]

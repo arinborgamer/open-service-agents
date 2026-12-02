@@ -12,6 +12,8 @@ class RevenueShareTests(unittest.TestCase):
     def test_default_sale_allocates_sixty_to_creator_and_forty_to_business(self):
         jid=self.ready();payments.approve_product(self.store,jid,'split-default',9900)
         order=payments.checkout(self.store,'split-default','buyer@example.com','demo')
+        with self.store.connect() as db:
+            db.execute('INSERT INTO order_affiliates VALUES(?,?)',(order['id'],'creator_code'))
         self.event(self.payload(order))
         totals=payments.ledger(self.store)['totals'][0]
         self.assertEqual(totals['gross_minor'],9900)
@@ -19,6 +21,14 @@ class RevenueShareTests(unittest.TestCase):
         self.assertEqual(totals['accrued_business_share_minor'],3960)
         self.event(self.payload(order))
         self.assertEqual(payments.ledger(self.store)['totals'][0],totals)
+
+    def test_unattributed_sale_does_not_claim_creator_commission(self):
+        jid=self.ready();payments.approve_product(self.store,jid,'unattributed',9900)
+        order=payments.checkout(self.store,'unattributed','buyer@example.com','demo')
+        self.event(self.payload(order))
+        row=payments.ledger(self.store)['totals'][0]
+        self.assertEqual(row['accrued_partner_share_minor'],0)
+        self.assertEqual(row['accrued_business_share_minor'],9900)
 
     def test_invalid_percentage_types_do_not_enter_payment_configuration(self):
         jid=self.ready()
@@ -29,7 +39,7 @@ class RevenueShareTests(unittest.TestCase):
         jid=self.ready();payments.approve_product(self.store,jid,'legacy-share',9900,partner_bps=3000)
         with self.store.connect() as db:
             self.assertEqual(db.execute('SELECT partner_bps FROM products WHERE id=?',('legacy-share',)).fetchone()[0],3000)
-            db.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?)',('rounding-payment','rounding-order',101,60,'INR','demo'))
+            db.execute('INSERT INTO ledger VALUES(?,?,?,?,?,?)',('rounding-payment','rounding-order',101,60,'USD','demo'))
         total=payments.ledger(self.store)['totals'][0]
         self.assertEqual(total['accrued_business_share_minor'],41)
         self.assertEqual(total['gross_minor'],total['accrued_partner_share_minor']+total['accrued_business_share_minor'])
@@ -47,6 +57,7 @@ class CollaborationShareTests(unittest.TestCase):
         terms=payments.revenue_split(self.store,jid)
         self.assertEqual((terms['creator_bps'],terms['business_bps']),(6000,4000))
         self.assertFalse(terms['automatic_payouts'])
+        self.assertIn('eligible', terms['provider_credit'])
         with self.assertRaisesRegex(ValueError,'differs'):payments.approve_product(self.store,jid,'wrong-split',9900,partner_bps=0)
         payments.approve_product(self.store,jid,'right-split',9900)
         with self.store.connect() as db:

@@ -19,13 +19,13 @@ def main():
     args = parser.parse_args()
     # Configuration changes affect this preview process only. Never read runtime.env.
     for key in tuple(os.environ):
-        if key.startswith(('OSA_', 'RAZORPAY_')) or key == 'BRAVE_API_KEY':
+        if key.startswith(('OSA_', 'WHOP_')) or key == 'BRAVE_API_KEY':
             os.environ.pop(key, None)
     os.environ.update({'OSA_API_TOKEN':'creator-preview-only-token-000000000000000000',
         'OSA_DOWNLOAD_SECRET':'creator-preview-only-download-00000000000000',
-        'RAZORPAY_WEBHOOK_SECRET':'creator-preview-only-webhook-00000000000000',
+        'OSA_DOWNLOAD_SECRET':'creator-preview-only-download-secret-00000000000000',
         'OSA_MAIL_ENABLED':'false','OSA_IMAP_ENABLED':'false','OSA_ROUTE_ENABLED':'false',
-        'OSA_LIVE_TRANSFERS':'false','OSA_LIVE_PAYMENTS':'false','OSA_PAYMENT_MODE':'test',
+        'OSA_LIVE_PAYMENTS':'false','OSA_PAYMENT_MODE':'demo',
         'OSA_PUBLIC_URL':f'http://127.0.0.1:{args.port}'})
     with tempfile.TemporaryDirectory(prefix='osa-creator-preview-') as folder:
         store = Store(folder)

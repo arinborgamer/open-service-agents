@@ -12,10 +12,10 @@ from open_service_agents.server import make_server
 
 os.environ.update({'OSA_API_TOKEN':'ui-test-only-token-not-a-secret-0000000000',
     'OSA_DOWNLOAD_SECRET':'ui-test-only-download-secret-00000000000',
-    'RAZORPAY_WEBHOOK_SECRET':'ui-test-only-webhook-secret-000000000000',
+    'WHOP_WEBHOOK_SECRET':'ui-test-only-webhook-secret-000000000000',
     'OSA_MAIL_ENABLED':'false','OSA_IMAP_ENABLED':'false','OSA_LIVE_PAYMENTS':'false',
-    'OSA_ROUTE_ENABLED':'false','OSA_PAYMENT_MODE':'test','OSA_PUBLIC_URL':'http://127.0.0.1:8788'})
-for key in ('RAZORPAY_KEY_ID','RAZORPAY_KEY_SECRET','BRAVE_API_KEY','OSA_YOUTUBE_API_KEY'):
+    'OSA_PAYMENT_MODE':'demo','OSA_PUBLIC_URL':'http://127.0.0.1:8788'})
+for key in ('WHOP_API_KEY','WHOP_WEBHOOK_SECRET','BRAVE_API_KEY','OSA_YOUTUBE_API_KEY'):
     os.environ.pop(key, None)
 with tempfile.TemporaryDirectory(prefix='osa-ui-qa-') as folder:
     store = Store(folder)
@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix='osa-ui-qa-') as folder:
     brief['chapter_count'] = 6
     jid = store.enqueue(brief, 'demo')
     run_one(store)
-    payments.approve_product(store,jid,'publishing-checklist',9900,'INR',3000)
+    payments.approve_product(store,jid,'publishing-checklist',9900,'USD',6000)
     storefront.configure(store, {'product_id':'publishing-checklist', 'headline':'Make your next publishing day repeatable',
         'description':'An offline demonstration of a practical checklist and review workflow. Not a product for sale.',
         'sample':'Choose one upcoming post. Write its audience, useful takeaway and source before drafting.',

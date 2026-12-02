@@ -143,9 +143,14 @@ def status(store):
             failed += states.get('failed', 0)
             queued += states.get('queued', 0) + states.get('running', 0)
         mail_errors = db.execute("SELECT COUNT(*) FROM mail WHERE state='failed'").fetchone()[0]
+    from .whop_setup import status as whop_status
+    payment_setup = whop_status()
     return {'failed_tasks': failed, 'active_tasks': queued, 'mail_errors': mail_errors,
             'remote_access_configured': _remote_url(os.environ.get('OSA_PUBLIC_URL', '')),
             'remote_access_verified': False,
+            'payment_provider': 'Whop',
+            'payment_currency': 'USD',
+            'whop_account_configured': payment_setup['workspace'] == 'matched',
             'live_collection_enabled': os.environ.get('OSA_PAYMENT_MODE') == 'live' and os.environ.get('OSA_LIVE_PAYMENTS') == 'true',
             'payment_verification': 'not_verified_by_configuration',
             'mail_sending_enabled': os.environ.get('OSA_MAIL_ENABLED') == 'true',

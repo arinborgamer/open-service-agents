@@ -179,12 +179,12 @@ async function loadFullAuto() {
 }
 async function loadReadiness() {
   const data=await api('/v1/readiness'); readinessGrid.replaceChildren();ownerSteps.replaceChildren();
-  const accountLinks={payments:['Open Razorpay','https://dashboard.razorpay.com/'],email:['Mailbox setup','https://github.com/arinborgamer/open-service-agents/blob/main/docs/OUTLOOK.md'],instagram:['Instagram API guide','https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login']};
+  const accountLinks={payments:['Open Whop','https://whop.com/dashboard/'],email:['Mailbox setup','https://github.com/arinborgamer/open-service-agents/blob/main/docs/OUTLOOK.md'],instagram:['Instagram API guide','https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login']};
   for(const [index,step] of (data.owner_steps||[]).entries()){
     const item=el('li',undefined,'panel owner-step'),heading=el('div',undefined,'section-heading');
     heading.append(el('h3',(index+1)+'. '+step.name),el('span',step.state,'tag'));item.append(heading,el('p',step.detail));
     const help=el('details',undefined,'help-details');help.append(el('summary','How to connect'),el('p',step.help));
-    const instructions={payments:'Your parent can run Set Up Payments.cmd in the project folder to save test API keys privately. Bank details go directly in Razorpay. Restart Studio after saving keys, then verify checkout and the matching webhook. Do not paste keys into chat.',email:'For personal Outlook, use the browser sign-in instructions below. For a supported SMTP mailbox, configure sender, server and authentication privately. Verify one authorized test message before enabling sending.',instagram:'Choose the account identity with your parent. The supported Meta API route uses a professional account. This app currently accepts supplied transcripts and permitted material; it does not yet have a Meta OAuth connection button.'};
+    const instructions={payments:'Set Up Payments.cmd checks WHOP_API_KEY and WHOP_ACCOUNT_ID in the ignored root .env without editing it. Configure the Whop webhook secret separately, then verify a test event and a real end-to-end checkout before enabling live collection.',email:'For personal Outlook, use the browser sign-in instructions below. For a supported SMTP mailbox, configure sender, server and authentication privately. Verify one authorized test message before enabling sending.',instagram:'Choose the account identity with your parent. The supported Meta API route uses a professional account. This app currently accepts supplied transcripts and permitted material; it does not yet have a Meta OAuth connection button.'};
     help.append(el('p',instructions[step.id]));const [label,url]=accountLinks[step.id];const link=el('a',label);link.href=url;link.target='_blank';link.rel='noreferrer';help.append(link);item.append(help);ownerSteps.append(item);
   }
   hostingNote.textContent=data.https_address_configured?'An HTTPS address is configured. Reachability, checkout and webhooks still need verification.':'Running on this computer. Keep it awake for background work; public checkout still needs server hosting.';
@@ -252,9 +252,11 @@ async function openCreator(id, options={}) {
   form.append(productDesignFields(form,p?(p.design||{palette:'auto',layout:'editorial'}):{}));
   form.append(creativeDirectionFields(p?.creative_brief||{}));
   form.append(creatorSelect('Collaboration stage','status',Object.entries(creatorStages),p?.status||'shortlist'));
-  const share=creatorField('Proposed creator share (%)','share',p?p.creator_share_bps/100:60,'number');
+  const share=creatorField('Proposed creator affiliate commission (%)','share',p?p.creator_share_bps/100:60,'number');
   share.querySelector('input').min=0;share.querySelector('input').max=100;share.querySelector('input').step='.01';form.append(share,
-    el('p','Default: 60% creator / 40% your business, before payment fees and taxes. Agree on costs and payouts. This records shares; it does not enable automatic bank transfers.','compact-note'),
+    el('p','No upfront creator fee. The proposed 60% is a Whop affiliate commission on eligible sales attributed to the creator’s affiliate code. Confirm enrollment, attribution and terms with each creator; it is not a guaranteed net split on every order.','compact-note'),
+    creatorField('Creator’s Whop affiliate code','whop_affiliate_code',p?.whop_affiliate_code||'','text',false,100),
+    el('p','A verified affiliate code is required to attribute checkout to this creator. Do not guess it from their social handle.','compact-note'),
     creatorField('Next action','next_action',p?.next_action||'','text',false,500),
     optionalNote('Agreement reference & responsibilities','agreement_notes',p?.agreement_notes||'',3000),
     optionalNote('Creator’s final approval reference','approval_notes',p?.approval_notes||''),

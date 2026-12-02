@@ -74,7 +74,8 @@ class Store:
                     id TEXT PRIMARY KEY,kind TEXT NOT NULL,payload TEXT NOT NULL,provider TEXT NOT NULL,
                     state TEXT NOT NULL DEFAULT 'queued',result TEXT NOT NULL DEFAULT '{}',attempts INTEGER NOT NULL DEFAULT 0,
                     available REAL NOT NULL,lease_until REAL,lease_token TEXT,error TEXT,created REAL NOT NULL);
-                CREATE TABLE IF NOT EXISTS transfers(id TEXT PRIMARY KEY,payment_id TEXT UNIQUE NOT NULL,account TEXT NOT NULL,amount INTEGER NOT NULL,currency TEXT NOT NULL,mode TEXT NOT NULL,state TEXT NOT NULL,provider_id TEXT,created REAL NOT NULL,error TEXT);
+                CREATE TABLE IF NOT EXISTS whop_catalog(product_id TEXT PRIMARY KEY,provider_product_id TEXT,variant_id TEXT,state TEXT NOT NULL,created REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS order_affiliates(order_id TEXT PRIMARY KEY,affiliate_code TEXT NOT NULL);
                 CREATE INDEX IF NOT EXISTS idx_mail_state_due ON mail(state,due);
                 CREATE INDEX IF NOT EXISTS idx_orders_product_state ON orders(product_id,state);
                 CREATE INDEX IF NOT EXISTS idx_replies_mail_id ON replies(mail_id);

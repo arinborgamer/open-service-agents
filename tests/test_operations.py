@@ -90,8 +90,8 @@ class RecoveryTests(unittest.TestCase):
     def test_status_counts_failures_and_does_not_claim_live_verification(self):
         with self.store.connect() as db:
             db.execute("INSERT INTO jobs(id,request_key,brief,provider,state,available,created) VALUES('job','key','{}','demo','failed',0,0)")
-        with patch.dict(os.environ, {'OSA_PUBLIC_URL': 'http://127.0.0.1:8787', 'OSA_PAYMENT_MODE': 'test',
-                                     'OSA_LIVE_PAYMENTS': 'false', 'RAZORPAY_KEY_SECRET': 'never display this'}):
+        with patch.dict(os.environ, {'OSA_PUBLIC_URL': 'http://127.0.0.1:8787', 'OSA_PAYMENT_MODE': 'demo',
+                                     'OSA_LIVE_PAYMENTS': 'false', 'WHOP_API_KEY': 'never display this'}):
             result = studio.get(self.store, '/v1/operations')
         self.assertEqual(result['failed_tasks'], 1)
         self.assertFalse(result['remote_access_configured'])

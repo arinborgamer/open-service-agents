@@ -139,7 +139,7 @@ class GeminiTests(unittest.TestCase):
         from open_service_agents.gemini_setup import save_credentials
         with tempfile.TemporaryDirectory() as root:
             runtime = Path(root) / 'runtime.env'
-            runtime.write_text('OSA_MAIL_ENABLED=false\nOSA_PAYMENT_MODE=test\n')
+            runtime.write_text('OSA_MAIL_ENABLED=false\nOSA_PAYMENT_MODE=demo\n')
             with patch.object(gemini, '_open') as request:
                 save_credentials(runtime, KEY)
                 request.assert_not_called()
@@ -147,7 +147,7 @@ class GeminiTests(unittest.TestCase):
             self.assertIn('OSA_GEMINI_API_KEY=' + KEY, settings)
             self.assertIn('OSA_GEMINI_IMAGES_ENABLED=false', settings)
             self.assertIn('OSA_MAIL_ENABLED=false', settings)
-            self.assertIn('OSA_PAYMENT_MODE=test', settings)
+            self.assertIn('OSA_PAYMENT_MODE=demo', settings)
 
     def test_creator_can_queue_gemini_but_missing_key_never_queues_a_job(self):
         with tempfile.TemporaryDirectory() as root:

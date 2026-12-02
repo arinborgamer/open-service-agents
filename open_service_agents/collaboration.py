@@ -254,7 +254,7 @@ def send_message(store, project_id, data, *, actor='creator'):
                                (reply_to, project_id))
             else:
                 # Sensitive subjects are always routed to the operator, without asking a model to decide authority.
-                sensitive = re.search(r'\b(price|pricing|cost|fee|charge|money|dollars?|rupees?|pay|payment|split|refund|contract|agreement|legal|laws?|tax|meeting|call|schedule|available|discount|guarantee|publish|delete|cancel)\b', body, re.I)
+                sensitive = re.search(r'\b(price|pricing|cost|fee|charge|money|dollars?|currency|pay|payment|split|refund|contract|agreement|legal|laws?|tax|meeting|call|schedule|available|discount|guarantee|publish|delete|cancel)\b', body, re.I)
                 workflow=None if sensitive else _workflow_answer(body)
                 if workflow:
                     _message(db,project_id,'assistant','sW1TE automated assistant: '+workflow)

@@ -1,4 +1,4 @@
 @echo off
 cd /d "%~dp0"
-"%~dp0.venv\Scripts\python.exe" -m open_service_agents.live_payment_setup stage
+"%~dp0.venv\Scripts\python.exe" -m open_service_agents.whop_setup
 pause

@@ -6,7 +6,7 @@ import re
 import threading
 import time
 import uuid
-from . import campaigns, collaboration, creative, discovery, integrations, mail, media, models, payments, projects, quality, storefront, transfers
+from . import campaigns, collaboration, creative, discovery, integrations, mail, media, models, payments, projects, quality, storefront
 from .providers import provider, search
 from .exports import pdf_available
 
@@ -327,8 +327,8 @@ def get(store, path):
         return quality.report(store.job(path[len('/v1/quality/'):]))
     if path == '/v1/overview':
         return {'jobs': store.jobs(), 'ledger': payments.ledger(store), 'configuration': {
-            'model': os.environ.get('OSA_MODEL','granite4:3b'), 'payment_mode': os.environ.get('OSA_PAYMENT_MODE','test'),
-            'payments': bool(os.environ.get('RAZORPAY_KEY_ID')), 'mail': os.environ.get('OSA_MAIL_ENABLED') == 'true',
+            'model': os.environ.get('OSA_MODEL','granite4:3b'), 'payment_mode': os.environ.get('OSA_PAYMENT_MODE','demo'),
+            'payments': bool(os.environ.get('WHOP_API_KEY') and os.environ.get('WHOP_ACCOUNT_ID') == 'biz_Q7Svq5Q5prY27w'), 'mail': os.environ.get('OSA_MAIL_ENABLED') == 'true',
             'inbox': os.environ.get('OSA_IMAP_ENABLED') == 'true', 'search': integrations.executable('agent-reach').is_file() if os.environ.get('OSA_SEARCH_PROVIDER','agent-reach')=='agent-reach' else bool(os.environ.get('BRAVE_API_KEY')),
             'youtube': bool(os.environ.get('OSA_YOUTUBE_API_KEY')), 'pdf': pdf_available()}}
     if path == '/v1/leads':
@@ -353,8 +353,6 @@ def get(store, path):
                 'note': 'Page requests include repeats and bots. Orders are not net settlements. No visitors are individually tracked.'}
     if path == '/v1/advisor':
         return [{**r, 'answer': json.loads(r['answer'])} for r in rows(store, 'SELECT * FROM advisor ORDER BY created DESC LIMIT 50')]
-    if path == '/v1/transfers':
-        return rows(store, 'SELECT * FROM transfers ORDER BY created DESC LIMIT 200')
     raise KeyError(path)
 
 
@@ -406,12 +404,6 @@ def post(store, path, data):
         return creative.retry(store, data['id'])
     if path == '/v1/jobs/fork':
         return {'id': store.fork_draft(data['id'])}
-    if path == '/v1/transfers/plan':
-        return transfers.plan(store, data['order_id'], data['account'])
-    if path == '/v1/transfers/approve':
-        return transfers.approve(store, data['id'], data['amount'], data['account'])
-    if path == '/v1/transfers/revise':
-        return transfers.revise(store, data['id'], data['account'])
     if path == '/v1/leads':
         return discovery.save_lead(store, data)
     if path == '/v1/discover':

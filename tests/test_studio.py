@@ -13,7 +13,7 @@ import urllib.request
 import urllib.error
 import zipfile
 from unittest.mock import patch
-from open_service_agents import campaigns, discovery, models, payments, storefront, studio, transfers, mail
+from open_service_agents import campaigns, discovery, models, payments, storefront, studio, mail
 from open_service_agents.storage import Store
 from open_service_agents.pipeline import run_one
 from open_service_agents.exports import manuscript
@@ -26,8 +26,8 @@ class StudioTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.store=Store(self.tmp.name)
         env=patch.dict(os.environ,{'OSA_API_TOKEN':'a'*48,'OSA_DOWNLOAD_SECRET':'d'*48,
-            'RAZORPAY_WEBHOOK_SECRET':'w'*48,'OSA_PAYMENT_MODE':'test','OSA_MAIL_ENABLED':'false',
-            'OSA_IMAP_ENABLED':'false','OSA_ROUTE_ENABLED':'false','OSA_LIVE_TRANSFERS':'false'})
+            'WHOP_WEBHOOK_SECRET':'w'*48,'OSA_PAYMENT_MODE':'demo','OSA_MAIL_ENABLED':'false',
+            'OSA_IMAP_ENABLED':'false'})
         env.start();self.addCleanup(env.stop)
         self.brief=models.brief(json.loads((Path(__file__).resolve().parents[1]/'examples/brief.json').read_text()))
 
@@ -48,7 +48,7 @@ class StudioTests(unittest.TestCase):
             'body_b':'Hello {name}, may I share a sample?','followup':'A brief follow-up.','delay_hours':72})
 
     def page(self,publish=True):
-        jid=self.ready();payments.approve_product(self.store,jid,'guide',9900,'INR',3000)
+        jid=self.ready();payments.approve_product(self.store,jid,'guide',9900,'USD',6000)
         data={'product_id':'guide','headline':'<script>alert(1)</script>','description':'An original example',
             'sample':'A safe sample','support_email':'support@example.com','seller_name':'Example',
             'refund_policy':'Test only','terms':'Not for sale','blocks':[{'heading':'First','body':'<img onerror=alert(1)>'}],
@@ -60,8 +60,8 @@ class StudioTests(unittest.TestCase):
         jid,_=self.page()
         with self.store.connect() as db:
             db.execute("UPDATE jobs SET provider='ollama' WHERE id=?",(jid,))
-            db.execute("INSERT INTO orders(id,product_id,email,amount,currency,state,mode,payment_id,created) VALUES('order1','guide','buyer@example.com',9900,'INR','paid','test','pay_fixture',?)",(time.time(),))
-            db.execute("INSERT INTO ledger VALUES('pay_fixture','order1',9900,2970,'INR','test')")
+            db.execute("INSERT INTO orders(id,product_id,email,amount,currency,state,mode,payment_id,created) VALUES('order1','guide','buyer@example.com',9900,'USD','paid','demo','pay_fixture',?)",(time.time(),))
+            db.execute("INSERT INTO ledger VALUES('pay_fixture','order1',9900,5940,'USD','demo')")
 
     def test_long_draft_exports_all_chapters_and_schema_survives_reopen(self):
         jid=self.ready(12)
@@ -108,6 +108,8 @@ class StudioTests(unittest.TestCase):
 
     def test_campaign_requires_qualified_contacts_and_creates_only_drafts(self):
         c=self.campaign();rows=studio.get(self.store,'/v1/mail')
+        self.assertIn('affiliate commission',c['commercial_copy_guidance'])
+        self.assertIn('not a guaranteed net split',c['commercial_copy_guidance'].lower())
         self.assertEqual(len(rows),4);self.assertEqual({r['state'] for r in rows},{'draft'})
         self.assertNotIn('{name}',rows[0]['body'])
         self.assertEqual({r['variant'] for r in rows},{'A','B','A-followup','B-followup'})
@@ -184,55 +186,13 @@ class StudioTests(unittest.TestCase):
         with self.store.connect() as db:db.execute("UPDATE jobs SET provider='ollama' WHERE id=?",(jid,))
         nonce=storefront.checkout_nonce('guide')
         def create(*args):
-            with self.store.connect() as db:db.execute("INSERT INTO orders(id,product_id,email,amount,currency,state,mode,url,created) VALUES('one','guide','buyer@example.com',9900,'INR','pending','test','https://rzp.io/test',?)",(time.time(),))
-            return {'id':'one','url':'https://rzp.io/test'}
+            with self.store.connect() as db:db.execute("INSERT INTO orders(id,product_id,email,amount,currency,state,mode,url,created) VALUES('one','guide','buyer@example.com',9900,'USD','pending','demo','https://whop.com/checkout/test',?)",(time.time(),))
+            return {'id':'one','url':'https://whop.com/checkout/test'}
         with patch('open_service_agents.storefront.payments.checkout',side_effect=create) as adapter:
             first=storefront.start_checkout(self.store,'guide','buyer@example.com',nonce)
             second=storefront.start_checkout(self.store,'guide','buyer@example.com',nonce)
             self.assertEqual(first['url'],second['url']);self.assertEqual(adapter.call_count,1)
             with self.assertRaises(ValueError):storefront.start_checkout(self.store,'guide','other@example.com',nonce)
-
-    def test_transfers_require_exact_approval_and_explicit_enable(self):
-        self.paid();t=transfers.plan(self.store,'order1','acct_example123')
-        with self.assertRaises(ValueError):transfers.approve(self.store,t['id'],1,t['account'])
-        transfers.approve(self.store,t['id'],2970,t['account'])
-        with patch('open_service_agents.transfers.request_json') as request:
-            self.assertIsNone(transfers.send_one(self.store));request.assert_not_called()
-        with self.assertRaises(ValueError):transfers.plan(self.store,'order1','acct_second123')
-
-    def test_transfer_unknown_outcome_is_not_retried(self):
-        self.paid();t=transfers.plan(self.store,'order1','acct_example123');transfers.approve(self.store,t['id'],2970,t['account'])
-        with patch.dict(os.environ,{'OSA_ROUTE_ENABLED':'true','RAZORPAY_KEY_ID':'rzp_test_fixture','RAZORPAY_KEY_SECRET':'fixture'}),patch('open_service_agents.transfers.request_json',side_effect=TimeoutError) as request:
-            self.assertEqual(transfers.send_one(self.store)['state'],'uncertain')
-            self.assertIsNone(transfers.send_one(self.store));self.assertEqual(request.call_count,1)
-
-    def test_refund_cancels_pending_transfer_and_flags_submitted_transfer(self):
-        self.paid();t=transfers.plan(self.store,'order1','acct_example123')
-        raw=json.dumps({'event':'refund.processed','payload':{'refund':{'entity':{'payment_id':'pay_fixture'}}}}).encode()
-        signature=hmac.new(b'w'*48,raw,hashlib.sha256).hexdigest()
-        for event_id in ('refund_one','refund_two'):
-            payments.webhook(self.store,raw,signature,event_id,'test')
-            self.assertEqual(studio.rows(self.store,'SELECT state FROM transfers')[0]['state'],'cancelled')
-        with self.store.connect() as db:db.execute("UPDATE transfers SET state='submitted' WHERE id=?",(t['id'],))
-        payments.webhook(self.store,raw,signature,'refund_three','test')
-        self.assertEqual(studio.rows(self.store,'SELECT state FROM transfers')[0]['state'],'needs-reconciliation')
-
-    def test_paid_event_with_refunded_amount_cancels_transfer(self):
-        self.paid();transfers.plan(self.store,'order1','acct_example123')
-        with self.store.connect() as db:db.execute("UPDATE orders SET link_id='plink_fixture' WHERE id='order1'")
-        raw=json.dumps({'event':'payment_link.paid','payload':{
-            'payment_link':{'entity':{'id':'plink_fixture','order_id':'provider_order','status':'paid','amount':9900,'amount_paid':9900,'currency':'INR'}},
-            'payment':{'entity':{'id':'pay_fixture','order_id':'provider_order','status':'captured','captured':True,'amount':9900,'currency':'INR','amount_refunded':100}}}}).encode()
-        signature=hmac.new(b'w'*48,raw,hashlib.sha256).hexdigest()
-        payments.webhook(self.store,raw,signature,'late_paid','test')
-        self.assertEqual(studio.rows(self.store,'SELECT state FROM transfers')[0]['state'],'cancelled')
-        self.assertEqual(payments.ledger(self.store)['totals'],[])
-
-    def test_transfer_valid_response_records_submitted_not_settled(self):
-        self.paid();t=transfers.plan(self.store,'order1','acct_example123');transfers.approve(self.store,t['id'],2970,t['account'])
-        response={'items':[{'id':'trf_fixture','source':'pay_fixture','recipient':t['account'],'amount':2970,'currency':'INR'}]}
-        with patch.dict(os.environ,{'OSA_ROUTE_ENABLED':'true','RAZORPAY_KEY_ID':'rzp_test_fixture','RAZORPAY_KEY_SECRET':'fixture'}),patch('open_service_agents.transfers.request_json',return_value=response):
-            self.assertEqual(transfers.send_one(self.store)['state'],'submitted')
 
     def test_dashboard_http_auth_and_public_checkout_origin_guard(self):
         server=make_server(self.store,port=0)

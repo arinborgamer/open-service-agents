@@ -12,6 +12,15 @@ CREATOR_DIRECTION = (
     'Deliver the requested written format; do not pretend actual videos, music tracks, live sessions or software assets were produced.'
 )
 
+COMMERCIAL_DIRECTION = (
+    ' For approved creator products, sW1TE creates a Whop digital storefront and hosted checkout in USD. '
+    'There is no upfront creator fee. The proposed creator compensation is a 60% Whop affiliate commission '
+    'on eligible sales attributed through that creator\'s affiliate code, with 40% retained by sW1TE before '
+    'applicable fees, taxes, refunds, or other adjustments. This is not a guaranteed net-revenue split or '
+    'automatic payout on unattributed sales; the creator must be eligible/enrolled and attribution must be confirmed. '
+    'Never promise fixed earnings, tax handling, or a completed payout.'
+)
+
 STAGES = {
     "opportunity": "Find three concrete product opportunities from supplied evidence. Rank by explicit qualitative criteria, not invented profit probabilities. Select one hypothesis and describe a demand-validation experiment.",
     "creator": "Audit supplied creator content for niche, audience questions, voice and product fit. If no creators are supplied, output a sourcing brief and search queries, not invented people. Respect permission and ownership boundaries.",
@@ -21,7 +30,7 @@ STAGES = {
     "chapter_3": "Write the final practical section: troubleshooting, a review checklist, a worksheet and next steps. Explain limitations. Do not fabricate specialist expertise.",
     "brand": "Propose an original product name, subtitle, tone and simple color/type direction. Never copy a creator's identity, logo or proprietary branding.",
     "storefront": "Write accurate sales-page copy for the actual drafted deliverable: problem, audience, contents, benefits, limitations, FAQs, a price hypothesis and refund-policy decisions. No fake testimonials or unsupported guarantees.",
-    "outreach": "Write two short personalized partnership email variants for each supplied creator, referencing supplied audience evidence. Ask permission to share a sample. No invented relationship. With no creators, provide clearly labeled templates. Include suggested revenue-share discussion terms, not a binding agreement.",
+    "outreach": "Write two short personalized partnership email variants for each supplied creator, referencing supplied audience evidence. Ask permission to share a sample. No invented relationship. With no creators, provide clearly labeled templates. Discuss $0 upfront and a proposed 60% Whop affiliate commission only for eligible sales attributed through the creator's valid affiliate code; never describe this as a guaranteed net split or payout. Terms are a discussion draft, not a binding agreement.",
     "launch": "Draft a simple funnel (useful free sample, product page, checkout, delivery) and a ten-story launch sequence. Add a feedback email and test plan tracking actual visits, sales and refunds. No fake urgency or fake social proof."
 }
 
@@ -47,7 +56,7 @@ def run_one(store):
         b = json.loads(job["brief"])
         completed = store.job(job["id"])["artifacts"]
         for stage, instruction in stages(b).items():
-            instruction += CREATOR_DIRECTION
+            instruction += CREATOR_DIRECTION + COMMERCIAL_DIRECTION
             if stage in completed:
                 continue
             # Keep bounded context; output is checkpointed per stage and reviewed before sale.

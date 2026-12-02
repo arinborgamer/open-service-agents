@@ -21,13 +21,13 @@ class GmailSetupTests(unittest.TestCase):
     def test_saves_after_authentication_preserves_keys_and_disables_workers(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'runtime.env'
-            original = 'RAZORPAY_KEY_SECRET=preserved\nOSA_MAIL_ENABLED=true\nOSA_MAIL_ENABLED=true\n'
+            original = 'WHOP_API_KEY=preserved\nOSA_MAIL_ENABLED=true\nOSA_MAIL_ENABLED=true\n'
             path.write_text(original)
             with patch('open_service_agents.gmail_setup.verify') as auth:
                 connect(path, 'owner@gmail.com', 'abcdefghijklmnop')
             auth.assert_called_once()
             saved = path.read_text()
-            self.assertIn('RAZORPAY_KEY_SECRET=preserved', saved)
+            self.assertIn('WHOP_API_KEY=preserved', saved)
             self.assertIn('OSA_SMTP_USER=owner@gmail.com', saved)
             self.assertIn('OSA_IMAP_PASSWORD=abcdefghijklmnop', saved)
             self.assertEqual(saved.count('OSA_MAIL_ENABLED='), 1)

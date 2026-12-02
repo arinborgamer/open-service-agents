@@ -8,13 +8,13 @@ Subject: A small digital-product collaboration?
 
 Hi [creator name],
 
-I'm Arinjoy, building sW1TE with my parent, who operates the business. Would you be open to discussing a small digital product for your audience, such as [relevant concept after checking fit]?
+I'm reaching out from sW1TE. Would you be open to discussing a small digital product for your audience, such as [relevant concept after checking fit]?
 
-You would choose the material and add your own ideas. We'd draft and design it, then you would edit and approve the exact product before anything is sold. The proposed split is 60% to you and 40% to our business; we'd agree the calculation, costs, refunds and responsibilities in writing first. There is no earnings promise.
+You would choose the material and add your own ideas. We'd draft and design it, then you would edit and approve the exact product before anything is sold. The proposal is a 60% Whop affiliate commission on eligible sales attributed through your valid affiliate code. This is not a guaranteed net split on every sale; we'd confirm eligibility, attribution, fees, refunds and responsibilities in writing first. There is no earnings promise.
 
 If you're interested, I can share a short outline here. A call is optional. If this isn't relevant, let me know and we won't follow up.
 
-Arinjoy · sW1TE
+sW1TE
 [Verified business contact and required sender details before sending]
 
 ## Five independent concept options
@@ -33,4 +33,4 @@ Thanks. What problem do people in your audience ask about most, and what would y
 
 ## Next actions
 
-Verify audience fit and the intended commercial contact route before personalizing or queueing any message. Review the actual recipient and message with the operator before sending. An interested reply starts a conversation, not an agreement. Record rights, exact 60/40 calculation, fees/refunds, support, promotion, payout schedule and termination with the adult operator and creator before full production. Stop on a decline or opt-out. A new mailbox is not a way around sending limits.
+Verify audience fit and the intended commercial contact route before personalizing or queueing any message. Review the actual recipient and message with the operator before sending. An interested reply starts a conversation, not an agreement. Record rights, affiliate eligibility and attribution, commission terms, fees/refunds, support, promotion, and termination with the business operator and creator before full production. Check actual Whop balances and payout records. Stop on a decline or opt-out. A new mailbox is not a way around sending limits.

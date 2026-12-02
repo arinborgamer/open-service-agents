@@ -28,7 +28,7 @@ class Workflows(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.store = Store(self.tmp.name)
         self.env = patch.dict(os.environ, {"OSA_API_TOKEN": "a" * 48, "OSA_DOWNLOAD_SECRET": "d" * 48,
-            "RAZORPAY_WEBHOOK_SECRET": "w" * 48, "OSA_MAIL_ENABLED": "false", "OSA_PAYMENT_MODE": "test"})
+            "WHOP_WEBHOOK_SECRET": "w" * 48, "OSA_MAIL_ENABLED": "false", "OSA_PAYMENT_MODE": "demo"})
         self.env.start()
         self.addCleanup(self.env.stop)
         self.brief = models.brief(json.loads((Path(__file__).resolve().parents[1] / "examples/brief.json").read_text()))
@@ -40,8 +40,10 @@ class Workflows(unittest.TestCase):
 
     def order(self, mode="demo"):
         jid = self.ready()
-        payments.approve_product(self.store, jid, "guide", 9900, "INR", 3000)
+        payments.approve_product(self.store, jid, "guide", 9900, "USD", 6000)
         order = payments.checkout(self.store, "guide", "buyer@example.com", "demo")
+        with self.store.connect() as db:
+            db.execute("INSERT INTO order_affiliates VALUES(?,?)", (order["id"], "creator_code"))
         if mode != "demo":
             with self.store.connect() as db:
                 db.execute("UPDATE orders SET mode=? WHERE id=?", (mode, order["id"]))
@@ -51,12 +53,12 @@ class Workflows(unittest.TestCase):
         with self.store.connect() as db:
             row = db.execute("SELECT * FROM orders WHERE id=?", (order["id"],)).fetchone()
         return {"event": "payment_link.paid", "payload": {
-            "payment_link": {"entity": {"id": row["link_id"], "order_id": "order_1", "status": "paid", "amount": 9900, "amount_paid": 9900, "currency": "INR"}},
-            "payment": {"entity": {"id": "pay_1", "order_id": "order_1", "status": "captured", "captured": True, "amount": 9900, "currency": "INR", "amount_refunded": 0}}}}
+            "payment_link": {"entity": {"id": row["link_id"], "order_id": "order_1", "status": "paid", "amount": 9900, "amount_paid": 9900, "currency": "USD"}},
+            "payment": {"entity": {"id": "pay_1", "order_id": "order_1", "status": "captured", "captured": True, "amount": 9900, "currency": "USD", "amount_refunded": 0}}}}
 
     def event(self, payload, eid="event_1", mode="demo"):
         raw = json.dumps(payload).encode()
-        sig = hmac.new(b"w" * 48, raw, hashlib.sha256).hexdigest()
+        sig = hmac.new(b"d" * 48, raw, hashlib.sha256).hexdigest()
         return payments.webhook(self.store, raw, sig, eid, mode)
 
     def test_pipeline_exports_all_stages_and_excludes_private_context(self):
@@ -165,18 +167,18 @@ class Workflows(unittest.TestCase):
         self.assertTrue(payments.download(self.store, signed).startswith(b"PK"))
         totals = payments.ledger(self.store)["totals"]
         self.assertEqual(totals, [{
-            "mode": "demo", "currency": "INR", "gross_minor": 9900,
-            "accrued_partner_share_minor": 2970, "accrued_business_share_minor": 6930,
+            "mode": "demo", "currency": "USD", "gross_minor": 9900,
+            "accrued_partner_share_minor": 5940, "accrued_business_share_minor": 3960,
         }])
 
     def test_forged_webhook_and_wrong_mode(self):
         order = self.order()
         with self.assertRaises(PermissionError): payments.webhook(self.store, b"{}", "0" * 64, "e", "demo")
-        with self.assertRaises(ValueError): self.event(self.payload(order), mode="live")
+        with self.assertRaises(PermissionError): self.event(self.payload(order), mode="live")
 
     def test_amount_currency_capture_and_order_mismatch(self):
         order = self.order()
-        for field, value in (("amount", 1), ("currency", "USD"), ("captured", False), ("order_id", "other")):
+        for field, value in (("amount", 1), ("currency", "EUR"), ("captured", False), ("order_id", "other")):
             p = self.payload(order)
             p["payload"]["payment"]["entity"][field] = value
             with self.assertRaises(ValueError): self.event(p)
@@ -185,7 +187,7 @@ class Workflows(unittest.TestCase):
     def test_refund_revokes_download_and_share(self):
         order = self.order()
         self.event(self.payload(order))
-        self.event({"event": "refund.processed", "payload": {"refund": {"entity": {"payment_id": "pay_1"}}}}, "refund_1")
+        self.event({"event": "refund.created", "payload": {"payment_id": "pay_1"}}, "refund_1")
         with self.assertRaises(ValueError): payments.download(self.store, payments.token(order["id"]))
         self.assertEqual(payments.ledger(self.store)["totals"], [])
         self.event(self.payload(order), "late_paid")
@@ -193,7 +195,7 @@ class Workflows(unittest.TestCase):
 
     def test_refund_before_paid_is_not_overridden(self):
         order = self.order()
-        self.event({"event": "refund.created", "payload": {"refund": {"entity": {"payment_id": "pay_1"}}}}, "refund_first")
+        self.event({"event": "refund.created", "payload": {"payment_id": "pay_1"}}, "refund_first")
         self.event(self.payload(order))
         with self.assertRaises(ValueError): payments.download(self.store, payments.token(order["id"]))
         self.assertEqual(payments.ledger(self.store)["totals"], [])

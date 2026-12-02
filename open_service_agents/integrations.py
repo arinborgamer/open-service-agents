@@ -44,6 +44,7 @@ def catalog():
     return {'tools':records, 'search_provider':os.environ.get('OSA_SEARCH_PROVIDER','agent-reach'),
             'instagram_enabled':os.environ.get('OSA_INSTAGRAM_ENABLED')=='true',
             'speech_enabled':os.environ.get('OSA_VIDEO_SPEECH_ENABLED')=='true',
+            'payment_provider':'Whop', 'payment_currency':'USD',
             'note':'Open-source software is free to install. Hosted search has limits; compute, downloads and account eligibility still apply.'}
 
 

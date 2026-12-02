@@ -1,5 +1,4 @@
-"""Owner-run private Razorpay TEST configuration. Never enables live collection."""
-import getpass
+"""Private settings writer shared by owner-controlled setup windows."""
 from contextlib import contextmanager
 import time
 import os
@@ -8,17 +7,6 @@ import re
 import shutil
 import tempfile
 import uuid
-
-
-def save_test_keys(path, key_id, key_secret, webhook_secret):
-    if not re.fullmatch(r'rzp_test_[A-Za-z0-9]+', key_id):
-        raise ValueError('Use a Razorpay TEST key ID beginning rzp_test_.')
-    for label, value, minimum in [('API secret', key_secret, 1), ('webhook secret', webhook_secret, 32)]:
-        if not isinstance(value, str) or not minimum <= len(value) <= 300 or not value.isascii() or not value.isprintable() or any(c.isspace() for c in value):
-            raise ValueError(label + ' has an invalid length or contains whitespace/control characters.')
-    changes = {'RAZORPAY_KEY_ID': key_id, 'RAZORPAY_KEY_SECRET': key_secret,
-               'RAZORPAY_WEBHOOK_SECRET': webhook_secret, 'OSA_PAYMENT_MODE': 'test', 'OSA_LIVE_PAYMENTS': 'false'}
-    save_private_settings(path, changes, 'payment')
 
 
 @contextmanager
@@ -83,26 +71,3 @@ def save_private_settings(path, changes, label, *, expected_text=None):
         finally:
             if temporary and temporary.exists():
                 temporary.unlink()
-
-
-def main():
-    print('Razorpay test setup — for the adult merchant account operator.')
-    print('Complete merchant/bank checks directly in Razorpay. Do not enter bank details here.')
-    print('This saves TEST keys privately. It does not enable live payments or verify provider approval.')
-    try:
-        key_id = getpass.getpass('Test key ID (hidden): ').strip()
-        key_secret = getpass.getpass('Test key secret (hidden): ').strip()
-        webhook_secret = getpass.getpass('Matching test webhook secret, at least 32 characters (hidden): ').strip()
-        if input('Save locally in test mode? Type SAVE: ').strip() != 'SAVE':
-            print('Nothing changed.')
-            return
-        save_test_keys('.local/runtime.env', key_id, key_secret, webhook_secret)
-        print('Test keys saved. Restart Studio, then verify the provider checkout and webhook.')
-        print('Live payments remain off. No payment request was made.')
-    except (ValueError, OSError, EOFError, KeyboardInterrupt) as exc:
-        print('Setup was not completed. Check the test key formats and private configuration permissions.')
-        raise SystemExit(1) from None
-
-
-if __name__ == '__main__':
-    main()

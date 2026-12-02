@@ -2,7 +2,7 @@
 
 Original, open-source agents for researching a digital product, creating a draft, preparing creator partnerships, and fulfilling paid orders. Python 3.11+, SQLite, optional local Ollama. No Whop account required.
 
-**Status: v0.3 engineering preview.** Includes a local dashboard, research and creator discovery, three selectable AI outlines, editable product drafts, reviewable AI revisions, chapter/evidence diagnostics, original product-page templates, campaign review and inbox sync, checkout/delivery, analytics and explicitly approved partner-transfer submission. It is not a turnkey income system. Live payment, email, search and public hosting require your own accounts and verification. Model-written drafts require editorial review. Test/demo transactions are separated from actual receipts.
+**Status: v0.3 engineering preview.** Includes a local dashboard, research and creator discovery, three selectable AI outlines, editable product drafts, reviewable AI revisions, chapter/evidence diagnostics, original product-page templates, campaign review and inbox sync, checkout/delivery, and analytics. It is not a turnkey income system. Live payment, email, search and public hosting require your own accounts and verification. Model-written drafts require editorial review. Demo transactions are separated from actual receipts.
 
 For local setup and the Studio workflow, read the [v0.3 product workflow](docs/V0.3.md) and [account/hosting setup guide](docs/V0.2.md).
 
@@ -26,8 +26,8 @@ Personal Outlook.com users: the optional [Microsoft OAuth connector](docs/OUTLOO
 | Exports | Markdown, readable HTML, product ZIP with edition manifest, funnel graph/brief ZIP; PDF download and inclusion in buyer ZIP when PDF support is installed |
 | Automation | Persistent worker, bounded retries, per-stage checkpoints, authenticated local API |
 | Outreach | Qualified creator shortlist, A/B draft campaigns, per-message review, SMTP scheduling, read-only correlated IMAP replies and directional metrics |
-| Payments | Razorpay Payment Links, raw-body HMAC verification, amount/currency matching, deduplication |
-| Delivery/accounting | Signed downloads; automatic live delivery email queue; refund/dispute revocation; gross shares and separately approved Route transfer submission |
+| Payments | Whop hosted checkout, signed webhook verification, USD amount matching, deduplication |
+| Delivery/accounting | Signed downloads; automatic live delivery email queue; refund/dispute revocation; gross receipt and estimated affiliate commission ledger |
 | Store builder | Three original templates populated from product content. Edit and preview privately, then publish an inquiry page for an approved product. Payment links are issued separately after agreement. |
 
 ## Quick start: no account or API key needed
@@ -81,26 +81,26 @@ osa pdf JOB_ID --out .local/output/pdf/my-product.pdf
 
 Operator exports include all generated drafts and the legacy `funnel-brief.zip` planning bundle. Customer ZIPs contain the product's Markdown/HTML editions, references, edition manifest, and a PDF when the optional PDF dependency is installed. Raw source notes, creator contacts and outreach drafts are excluded. The dashboard also provides a direct PDF download, three original page templates, working server-backed offer/sample/confirmation pages and static page-preview exports. Three to twelve chapters are supported; no particular page count or editorial quality is guaranteed.
 
-## Checkout and automated delivery without Whop
+## Whop checkout and delivery
 
-Razorpay is the first adapter for an eligible Indian seller. The owner must complete provider verification privately and connect a bank account. Source-code distribution remains free on GitHub. See [alternatives and payout constraints](docs/research/distribution.md) and [live setup](docs/LIVE-SETUP.md).
+Whop is the configured storefront and checkout provider. The workspace owner must complete Whop's account and product review privately. Creator affiliate commissions are conditional on eligibility and checkout attribution; they are not a guaranteed net revenue split or proof of settlement. See [live setup](docs/LIVE-SETUP.md).
 
 ```sh
 # Editorial approval also sets an immutable price snapshot in minor units.
-osa approve-product JOB_ID my-guide --amount 9900 --currency INR --partner-bps 3000
+osa approve-product JOB_ID my-guide --amount 9900 --currency USD --partner-bps 6000
 osa checkout my-guide buyer@example.com --demo
 osa simulate-payment ORDER_ID
 osa delivery-link ORDER_ID
 osa ledger
 ```
 
-The above is a local simulation. For actual provider **test mode**, use a real generated draft and set Razorpay test credentials; omit `--demo`. For **live mode**, use matching live credentials, `OSA_PAYMENT_MODE=live`, and `OSA_LIVE_PAYMENTS=true` after provider onboarding and end-to-end sandbox testing.
+The above is a local simulation. Provider checkout is available only in live mode after configuring the private Whop API credentials, enabling `OSA_LIVE_PAYMENTS=true`, and completing account/product review. No test transaction creates a Whop product.
 
-Configure Razorpay's webhook at `https://YOUR-HOST/webhooks/razorpay` with the same private `RAZORPAY_WEBHOOK_SECRET`. Subscribe to `payment_link.paid`, refund events, `payment.refunded`, and `payment.dispute.created`. Full captured payment must match the recorded link, amount, currency and provider order. Redirect/query parameters never unlock access.
+Configure the Whop webhook at `https://YOUR-HOST/webhooks/whop` and store its signing secret privately as `WHOP_WEBHOOK_SECRET`. Subscribe to `payment.succeeded`, refund and dispute events. The signed event must match a recorded checkout, amount, USD currency and account. Redirect/query parameters never unlock access.
 
 After a verified live payment, a delivery email is queued automatically. Enable SMTP delivery to send it. Download URLs expire after seven days and stop working after refunds/disputes. Any refund currently suspends the whole entitlement pending manual reconciliation. An operator can issue a fresh link with `delivery-link` for an eligible order.
 
-The ledger records gross receipts and accrued partner shares in minor currency units. **It is not a wallet, net profit or bank settlement.** v0.2 can submit an explicitly approved INR share to a verified Razorpay Linked Account when Route and live/test enable flags are configured. Submitted does not mean settled; refunds, reversals, fees, taxes and payout reconciliation still require provider records. See [transfer safeguards](docs/V0.2.md#partner-transfers-are-not-a-wallet).
+The ledger records gross receipts and an estimated affiliate commission in USD cents. **It is not a wallet, net profit or proof of payout.** Whop affiliate attribution and actual creator balances must be checked in Whop; fees, refunds, taxes and accounting remain separate responsibilities.
 
 ## Creator outreach
 

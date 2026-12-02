@@ -52,9 +52,9 @@ class ProductUpgradeTests(unittest.TestCase):
             models.artifact({'title':'Chapter','body':'Body','citations':['S1'],'learning':{'exercise':'Generic'}},{'S1'})
 
     def test_image_setup_preserves_payment_configuration_without_network(self):
-        path=Path(self.temp.name)/'runtime.env';path.write_text('OSA_PAYMENT_MODE=test\nRAZORPAY_KEY_ID=keep-this\n')
+        path=Path(self.temp.name)/'runtime.env';path.write_text('OSA_PAYMENT_MODE=demo\nWHOP_API_KEY=keep-this\n')
         save_credentials(path,'a'*32,'token-test-value-not-a-secret-000000')
-        text=path.read_text();self.assertIn('RAZORPAY_KEY_ID=keep-this',text);self.assertIn('OSA_PAYMENT_MODE=test',text)
+        text=path.read_text();self.assertIn('WHOP_API_KEY=keep-this',text);self.assertIn('OSA_PAYMENT_MODE=demo',text)
         self.assertEqual(len(list((path.parent/'backups').glob('*.env'))),1)
 
     def test_no_artwork_request_when_credentials_missing(self):

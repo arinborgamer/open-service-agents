@@ -112,9 +112,9 @@ def main():
     parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8796);parser.add_argument('--output',type=Path,default=Path('.local/upgrade-qa'))
     args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     for key in tuple(os.environ):
-        if key.startswith(('OSA_','RAZORPAY_')) or key=='BRAVE_API_KEY':os.environ.pop(key,None)
+        if key.startswith(('OSA_','WHOP_')) or key=='BRAVE_API_KEY':os.environ.pop(key,None)
     os.environ.update({'OSA_API_TOKEN':'creator-preview-only-token-000000000000000000','OSA_MAIL_ENABLED':'false',
-        'OSA_IMAP_ENABLED':'false','OSA_LIVE_PAYMENTS':'false','OSA_PAYMENT_MODE':'test','OSA_PUBLIC_URL':f'http://127.0.0.1:{args.port}'})
+        'OSA_IMAP_ENABLED':'false','OSA_LIVE_PAYMENTS':'false','OSA_PAYMENT_MODE':'demo','OSA_PUBLIC_URL':f'http://127.0.0.1:{args.port}'})
     with tempfile.TemporaryDirectory(prefix='osa-upgrade-preview-') as root:
         store=Store(root);records=seed(store,args.output)
         (args.output/'fixture-access.json').write_text(json.dumps(records),encoding='utf-8')

@@ -177,12 +177,13 @@ def make_server(store, host="127.0.0.1", port=8787, *, preview=False):
                     return self.reply(200, action(store, project_id, data))
                 if path == '/shop/checkout':
                     return self.reply(404, {'error':'Page not found'})
-                if path == "/webhooks/razorpay":
+                if path == "/webhooks/whop":
                     raw = self.read_body()
-                    mode = os.environ.get("OSA_PAYMENT_MODE", "test")
-                    if mode not in ("test", "live"):
-                        raise ValueError("HTTP webhooks require test or live mode.")
-                    result = payments.webhook(store, raw, self.headers.get("X-Razorpay-Signature"), self.headers.get("x-razorpay-event-id"), mode)
+                    mode = os.environ.get("OSA_PAYMENT_MODE", "live")
+                    if mode != "live":
+                        raise ValueError("HTTP webhooks require live mode.")
+                    result = payments.webhook(store, raw, self.headers.get("webhook-signature"),
+                        self.headers.get("webhook-id"), mode, timestamp=self.headers.get("webhook-timestamp"))
                     return self.reply(200, result)
                 self.authorized()
                 data = json.loads(self.read_body())
@@ -198,7 +199,7 @@ def make_server(store, host="127.0.0.1", port=8787, *, preview=False):
                     key = self.headers.get("Idempotency-Key")
                     return self.reply(202, {"id": store.enqueue(models.brief(data["brief"]), provider, key)})
                 if path == "/v1/products":
-                    pid = payments.approve_product(store, data["job_id"], data["id"], data["amount"], data.get("currency", "INR"), data.get("partner_bps"))
+                    pid = payments.approve_product(store, data["job_id"], data["id"], data["amount"], data.get("currency", "USD"), data.get("partner_bps"))
                     return self.reply(201, {"id": pid})
                 if path == "/v1/checkout":
                     return self.reply(201, payments.checkout(store, data["product_id"], data["email"]))

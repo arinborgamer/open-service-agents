@@ -67,8 +67,8 @@ def main():
     product = sub.add_parser("approve-product")
     product.add_argument("job_id")
     product.add_argument("id")
-    product.add_argument("--amount", type=int, required=True, help="Minor currency units, e.g. 9900 for INR 99.")
-    product.add_argument("--currency", default="INR")
+    product.add_argument("--amount", type=int, required=True, help="USD cents, e.g. 9900 for $99.")
+    product.add_argument("--currency", default="USD")
     product.add_argument("--partner-bps", type=int, default=None, help='Creator basis points; defaults to collaboration terms or 6000 (60%).')
     checkout = sub.add_parser("checkout")
     checkout.add_argument("id")
@@ -116,8 +116,8 @@ def main():
             return
         if args.command == "doctor":
             output({"python": sys.version.split()[0], "model": os.environ.get("OSA_MODEL", "granite4:3b"),
-                    "operator_token": bool(os.environ.get("OSA_API_TOKEN")), "payment_mode": os.environ.get("OSA_PAYMENT_MODE", "test"),
-                    "razorpay_configured": bool(os.environ.get("RAZORPAY_KEY_ID") and os.environ.get("RAZORPAY_KEY_SECRET")),
+                    "operator_token": bool(os.environ.get("OSA_API_TOKEN")), "payment_mode": os.environ.get("OSA_PAYMENT_MODE", "demo"),
+                    "whop_configured": bool(os.environ.get("WHOP_API_KEY") and os.environ.get("WHOP_ACCOUNT_ID") == "biz_Q7Svq5Q5prY27w"),
                     "smtp_enabled": os.environ.get("OSA_MAIL_ENABLED") == "true", "search_configured": bool(os.environ.get("BRAVE_API_KEY"))})
             return
         store = Store(args.data)
@@ -156,13 +156,11 @@ def main():
                 time.sleep(max(1, args.interval))
         elif args.command in ('mail-worker', 'sync-inbox'):
             from .campaigns import sync_inbox
-            from .transfers import send_one as send_transfer
             while True:
                 try:
                     result = sync_inbox(store)
                     sent = mail.send_one(store) if args.command == 'mail-worker' else None
-                    transfer = send_transfer(store) if args.command == 'mail-worker' else None
-                    output({'inbox':result, 'mail':sent,'transfer':transfer})
+                    output({'inbox':result, 'mail':sent})
                 except Exception as exc:
                     output({'error':type(exc).__name__, 'detail':'Mailbox cycle failed; sending skipped. Check private configuration.'})
                     if args.command == 'sync-inbox' or args.once:
@@ -198,7 +196,7 @@ def main():
             payment = {"id": "pay_demo_" + order["id"], "order_id": "order_demo_" + order["id"], "amount": order["amount"], "currency": order["currency"], "captured": True, "status": "captured", "amount_refunded": 0}
             link = {"id": order["link_id"], "order_id": payment["order_id"], "amount": order["amount"], "amount_paid": order["amount"], "currency": order["currency"], "status": "paid"}
             raw = json.dumps({"event": "payment_link.paid", "payload": {"payment_link": {"entity": link}, "payment": {"entity": payment}}}).encode()
-            sig = hmac.new(payments.secret("RAZORPAY_WEBHOOK_SECRET").encode(), raw, hashlib.sha256).hexdigest()
+            sig = hmac.new(payments.secret("OSA_DOWNLOAD_SECRET").encode(), raw, hashlib.sha256).hexdigest()
             output(payments.webhook(store, raw, sig, "event_demo_" + order["id"], "demo"))
         elif args.command == "delivery-link":
             signed = payments.token(args.order_id)

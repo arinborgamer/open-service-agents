@@ -47,9 +47,9 @@ class OutreachDeliveryTests(unittest.TestCase):
 
     def delivery(self):
         with self.store.connect() as db:
-            db.execute("INSERT INTO products VALUES('guide','edition',9900,'INR',6000,1)")
+            db.execute("INSERT INTO products VALUES('guide','edition',9900,'USD',6000,1)")
             db.execute("INSERT INTO orders(id,product_id,email,amount,currency,state,mode,created) "
-                       "VALUES('order','guide','creator@example.com',9900,'INR','paid','live',1)")
+                       "VALUES('order','guide','creator@example.com',9900,'USD','paid','live',1)")
             db.execute("INSERT INTO mail(id,recipient,subject,body,state,evidence,due) "
                        "VALUES('delivery_order','creator@example.com','Product','Expired old link','approved','paid order',1)")
 

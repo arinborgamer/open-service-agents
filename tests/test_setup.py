@@ -4,11 +4,10 @@ import tempfile
 import threading
 import unittest
 import urllib.request
+from pathlib import Path
 from unittest.mock import patch
 
-from open_service_agents import projects
-from open_service_agents.account_setup import save_test_keys
-from pathlib import Path
+from open_service_agents import projects, whop_setup
 from open_service_agents.server import make_server
 from open_service_agents.storage import Store
 
@@ -35,17 +34,15 @@ class WorkspaceSetupTests(unittest.TestCase):
     def test_preview_requires_explicit_server_mode(self):
         self.assertIn('data-workspace-mode="preview"', self.page(preview=True))
 
-    def test_setup_reports_accounts_without_implying_provider_approval(self):
-        with patch.dict(os.environ, {'RAZORPAY_KEY_ID': 'private-key', 'RAZORPAY_KEY_SECRET': 'private-secret',
+    def test_setup_reports_whop_without_implying_provider_approval(self):
+        with patch.dict(os.environ, {'WHOP_API_KEY': 'private-key', 'WHOP_ACCOUNT_ID': whop_setup.ACCOUNT_ID,
                                      'OSA_FROM_EMAIL': 'owner@example.com', 'OSA_SMTP_HOST': 'smtp.example.com'}):
             result = projects.readiness()
         steps = {step['id']: step for step in result['owner_steps']}
         self.assertEqual(steps['payments']['state'], 'Details saved')
         self.assertIn('approval', steps['payments']['detail'])
         self.assertEqual(steps['email']['state'], 'Details saved')
-        self.assertEqual(steps['instagram']['state'], 'Not connected')
         self.assertNotIn('private-key', json.dumps(result))
-        self.assertNotIn('private-secret', json.dumps(result))
 
     def test_missing_accounts_remain_owner_steps_and_local_is_not_hosted(self):
         result = projects.readiness()
@@ -60,26 +57,16 @@ class WorkspaceSetupTests(unittest.TestCase):
         self.assertTrue(result['https_address_configured'])
         self.assertNotIn('public_host_configured', result)
 
-    def test_private_key_setup_preserves_other_settings_and_keeps_live_off(self):
-        path = Path(self.directory.name) / 'runtime.env'
-        original = '# private config\nOSA_API_TOKEN=untouched\nOSA_MAIL_ENABLED=false\nOSA_PAYMENT_MODE=live\nOSA_LIVE_PAYMENTS=true\nRAZORPAY_KEY_ID=old\nRAZORPAY_KEY_ID=duplicate\n'
-        path.write_text(original)
-        with patch('urllib.request.urlopen') as request:
-            save_test_keys(path, 'rzp_test_example', 's' * 24, 'w' * 32)
-        saved = path.read_text()
-        self.assertIn('OSA_API_TOKEN=untouched', saved)
-        self.assertIn('OSA_MAIL_ENABLED=false', saved)
-        self.assertIn('OSA_PAYMENT_MODE=test', saved)
-        self.assertIn('OSA_LIVE_PAYMENTS=false', saved)
-        self.assertEqual(saved.count('RAZORPAY_KEY_ID='), 1)
-        self.assertEqual(next((path.parent/'backups').glob('*.env')).read_text(), original)
-        request.assert_not_called()
+    def test_setup_status_never_mutates_existing_env_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = Path(directory) / '.env'
+            original = 'WHOP_API_KEY=private\nWHOP_ACCOUNT_ID=' + whop_setup.ACCOUNT_ID + '\n'
+            env.write_text(original, encoding='utf-8')
+            with patch.dict(os.environ, {}, clear=True):
+                status = whop_setup.status(env)
+            self.assertEqual(status['workspace'], 'matched')
+            self.assertEqual(env.read_text(encoding='utf-8'), original)
 
-    def test_live_key_or_newline_is_rejected_without_writing(self):
-        path = Path(self.directory.name) / 'runtime.env'
-        path.write_text('UNCHANGED=yes\n')
-        for key_id, key_secret in [('rzp_live_example', 's'*32), ('rzp_test_example', 's'*32+'\nOSA_MAIL_ENABLED=true')]:
-            with self.assertRaises(ValueError):
-                save_test_keys(path, key_id, key_secret, 'w'*32)
-        self.assertEqual(path.read_text(), 'UNCHANGED=yes\n')
-        self.assertFalse((path.parent/'backups').exists())
+
+if __name__ == '__main__':
+    unittest.main()
