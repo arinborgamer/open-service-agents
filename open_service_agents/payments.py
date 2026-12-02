@@ -6,6 +6,7 @@ import os
 import re
 import time
 import uuid
+from decimal import Decimal, InvalidOperation
 from .models import email, identifier
 from .exports import bundle
 
@@ -125,6 +126,8 @@ def checkout(store, pid, customer_email, mode=None):
             raise ValueError("Whop live credentials are missing or payment mode is invalid.")
         if os.environ.get("OSA_LIVE_PAYMENTS") != "true":
             raise ValueError("Live payments have not been enabled.")
+        if not os.environ.get("WHOP_WEBHOOK_SECRET"):
+            raise ValueError("Configure the Whop webhook signing secret before issuing a live checkout.")
     oid = uuid.uuid4().hex
     with store.connect() as db:
         db.execute("INSERT INTO orders(id,product_id,email,amount,currency,state,mode,created) VALUES(?,?,?,?,?,'creating',?,?)",
@@ -172,6 +175,7 @@ def checkout(store, pid, customer_email, mode=None):
                 str(handle),
                 affiliate_code=affiliate_code,
                 existing_catalog=catalog,
+                order_id=oid,
             )
             response = {"id":checkout_result["checkout_id"],"short_url":checkout_result["purchase_url"]}
         with store.connect() as db:
@@ -218,14 +222,17 @@ def webhook(store, raw, signature, event_id, mode=None, *, timestamp=None):
             metadata = payment.get("metadata") or {}
             order_id = metadata.get("order_id")
             checkout_id = payment.get("checkout_configuration_id")
-            order = db.execute("SELECT o.*,p.partner_bps FROM orders o JOIN products p ON p.id=o.product_id WHERE o.id=? OR o.link_id=?", (order_id,checkout_id)).fetchone()
-            amount = payment.get("amount_charged") or payment.get("total") or {}
+            if not isinstance(checkout_id, str) or not checkout_id.startswith("ch_"):
+                raise ValueError("Whop payment is missing a hosted checkout ID.")
+            order = db.execute("SELECT o.*,p.partner_bps FROM orders o JOIN products p ON p.id=o.product_id WHERE o.link_id=?", (checkout_id,)).fetchone()
+            amount = payment.get("total") or payment.get("amount_charged") or {}
             try:
-                paid_minor = int(round(float(amount.get("amount")) * 100))
-            except (TypeError,ValueError):
-                paid_minor = -1
-            if (not order or order["mode"] != "live" or payment.get("status") != "paid"
-                    or payment.get("currency") != "usd" or paid_minor != order["amount"]
+                paid_minor = Decimal(str(amount["amount"])) * 100
+            except (TypeError, KeyError, InvalidOperation):
+                paid_minor = Decimal(-1)
+            if (not order or order["mode"] != "live" or (order_id is not None and order_id != order["id"])
+                    or payment.get("status") != "paid"
+                    or payment.get("currency") != "usd" or not paid_minor.is_finite() or paid_minor != order["amount"]
                     or payment.get("account_id") not in (None,os.environ.get("WHOP_ACCOUNT_ID"))):
                 raise ValueError("Whop payment does not match a pending USD checkout.")
             payment_id = payment.get("id")

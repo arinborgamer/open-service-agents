@@ -1,5 +1,10 @@
 .git
 .local
+.venv
+.wrangler
+.pytest_cache
+build
+*.egg-info
 .env*
 data
 __pycache__

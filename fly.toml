@@ -1,0 +1,44 @@
+app = "swite-studio-api"
+primary_region = "bom"
+kill_signal = "SIGTERM"
+kill_timeout = 30
+
+# Import the service secrets separately: OSA_API_TOKEN, OSA_DOWNLOAD_SECRET,
+# WHOP_API_KEY, WHOP_WEBHOOK_SECRET, OSA_GEMINI_API_KEY, OSA_SMTP_USER,
+# OSA_SMTP_PASSWORD, OSA_FROM_EMAIL. Override OSA_PUBLIC_URL for custom domains.
+[env]
+  PORT = "8787"
+  OSA_PUBLIC_URL = "https://swite-studio-api.fly.dev"
+  OSA_RUN_WORKERS = "true"
+  OSA_PAYMENT_MODE = "live"
+  OSA_LIVE_PAYMENTS = "true"
+  WHOP_ACCOUNT_ID = "biz_Q7Svq5Q5prY27w"
+  OSA_MAIL_ENABLED = "false"
+  OSA_DELIVERY_ENABLED = "true"
+  OSA_IMAP_ENABLED = "false"
+  OSA_SMTP_HOST = "smtp.gmail.com"
+  OSA_SMTP_PORT = "587"
+  OSA_VIDEO_SPEECH_ENABLED = "true"
+  OSA_GEMINI_MODEL = "gemini-3.5-flash-lite"
+
+[[mounts]]
+  source = "state"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8787
+  force_https = true
+  auto_stop_machines = "off"
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/healthz"
+
+[[vm]]
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

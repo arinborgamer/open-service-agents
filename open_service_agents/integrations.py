@@ -52,7 +52,7 @@ def child_env(extra=None):
     # Provider keys, owner tokens and custom Python hooks are not inherited by readers.
     allowed = {'PATH','SYSTEMROOT','WINDIR','COMSPEC','TEMP','TMP','USERPROFILE','HOME',
                'HOMEDRIVE','HOMEPATH','APPDATA','LOCALAPPDATA','PROGRAMFILES','PROGRAMFILES(X86)',
-               'LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR'}
+               'LANG','LC_ALL','SSL_CERT_FILE','SSL_CERT_DIR','UV_CACHE_DIR','HF_HOME'}
     result = {k:v for k,v in os.environ.items() if k.upper() in allowed}
     result['PYTHONIOENCODING'] = 'utf-8'
     result['PYTHONUTF8'] = '1'

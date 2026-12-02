@@ -6,6 +6,10 @@ from dotenv import load_dotenv
 
 def load_env(path=".local/runtime.env"):
     load_dotenv(Path(".env"), override=False)
+    load_runtime_env(path)
+
+
+def load_runtime_env(path):
     path = Path(path)
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():

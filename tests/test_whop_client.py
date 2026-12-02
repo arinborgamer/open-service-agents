@@ -71,13 +71,14 @@ class WhopCheckoutTests(unittest.TestCase):
         with self.store.connect() as db:
             db.execute("INSERT INTO creator_projects VALUES(?,?,?,?)", ("project-1", json.dumps({"name":"Creator", "whop_affiliate_code":"creator_code"}), 1, time.time()))
             db.execute("INSERT INTO creator_editions VALUES(?,?)", (job_id, "project-1"))
-        with patch.dict("os.environ", {"OSA_PAYMENT_MODE":"live", "OSA_LIVE_PAYMENTS":"true"}), \
+        with patch.dict("os.environ", {"OSA_PAYMENT_MODE":"live", "OSA_LIVE_PAYMENTS":"true", "WHOP_WEBHOOK_SECRET":"ws_fixture"}), \
              patch("open_service_agents.whop_client.create_creator_catalog", return_value={"product_id":"prod_1", "variant_id":"plan_1"}) as create_catalog, \
              patch("open_service_agents.whop_client.create_creator_checkout", return_value={"product_id":"prod_1", "variant_id":"plan_1", "checkout_id":"ch_1", "purchase_url":"https://whop.com/checkout/ch_1/"}) as create_checkout:
             order = payments.checkout(self.store, "live-guide", "buyer@example.com", "live")
         self.assertEqual(order["url"], "https://whop.com/checkout/ch_1/")
         create_catalog.assert_called_once()
         self.assertEqual(create_checkout.call_args.kwargs["affiliate_code"], "creator_code")
+        self.assertEqual(create_checkout.call_args.kwargs["order_id"], order["id"])
         self.assertEqual(create_checkout.call_args.kwargs["existing_catalog"], {"product_id":"prod_1", "variant_id":"plan_1"})
         with self.store.connect() as db:
             self.assertEqual(db.execute("SELECT affiliate_code FROM order_affiliates WHERE order_id=?", (order["id"],)).fetchone()[0], "creator_code")

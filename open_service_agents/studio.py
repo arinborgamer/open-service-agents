@@ -86,15 +86,25 @@ def _instagram_handle(profile_url):
 
 
 def _public_reels(handle):
-    rows = integrations.reach('web', 'search', f'site:instagram.com/reel/ "{handle}" recent', limit=10)
+    if not re.fullmatch(r'[A-Za-z0-9_.]{1,30}', handle):
+        return []
+    rows = integrations.reach('web', 'search',
+                              f'site:instagram.com/{handle}/reel/ OR site:instagram.com/reel/ "{handle}" Instagram', limit=10)
     urls = []
     for row in rows:
         url = row.get('url') if isinstance(row, dict) else None
-        if not isinstance(url, str) or not re.search(r'instagram\.com/reel/[A-Za-z0-9_-]+', url):
+        if not isinstance(url, str):
             continue
         try:
             canonical = media.video_url(url)
         except ValueError:
+            continue
+        if not canonical.startswith('https://www.instagram.com/reel/'):
+            continue
+        path = discovery.public_url(url).path
+        snippet = f"{row.get('title', '')} {row.get('text', '')}"
+        if not (path.lower().startswith(f'/{handle.lower()}/reel/')
+                or re.search(rf'(?<![\w.])@{re.escape(handle)}(?![\w.])', snippet, re.I)):
             continue
         if canonical not in urls:
             urls.append(canonical)
@@ -160,18 +170,22 @@ def _process_auto_creator(store, creator, query, stop_event):
         return 'skipped', project['id']
     if stop_event.is_set():
         return 'stopped', project['id']
-    reel_url = reels[0]
-    try:
-        result = media.review_public_reel(store, reel_url, force_gemini=True)
-    except media.RateLimitError:
-        _record_auto_run(store, profile_key, project['id'], 'quota_paused')
-        projects.save_full_auto_result(store, project['id'], project['version'],
-            _auto_skip_result('Gemini Free Tier quota reached. This creator was not retried; review manually after quota recovery.',
-                              reel_url, review_status='quota_paused'))
-        _auto_event(store, 'paused', 'Quota reached while reviewing this creator; the project was saved for manual follow-up and will not be auto-retried.', project['id'])
-        raise
-    except Exception as exc:
-        reason = str(exc)[:200] if isinstance(exc,ValueError) else 'The Reel reader could not access this public video.'
+    for reel_url in reels:
+        if stop_event.is_set():
+            return 'stopped', project['id']
+        try:
+            result = media.review_public_reel(store, reel_url, force_gemini=True)
+            break
+        except media.RateLimitError:
+            _record_auto_run(store, profile_key, project['id'], 'quota_paused')
+            projects.save_full_auto_result(store, project['id'], project['version'],
+                _auto_skip_result('Gemini Free Tier quota reached. This creator was not retried; review manually after quota recovery.',
+                                  reel_url, review_status='quota_paused'))
+            _auto_event(store, 'paused', 'Quota reached while reviewing this creator; the project was saved for manual follow-up and will not be auto-retried.', project['id'])
+            raise
+        except (ValueError, OSError) as exc:
+            reason = str(exc)[:200] if isinstance(exc, ValueError) else 'The Reel reader could not access this public video.'
+    else:
         projects.save_full_auto_result(store, project['id'], project['version'], _auto_skip_result(reason, reel_url))
         _auto_event(store, 'skipped', 'Reel review unavailable: '+reason, project['id'])
         return 'skipped', project['id']

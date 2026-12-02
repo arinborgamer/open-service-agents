@@ -16,6 +16,7 @@ pdf = ["reportlab>=4.4,<5"]
 research = ["youtube-transcript-api>=1.2,<2", "certifi>=2026.10.18", "urllib3>=2.8,<3"]
 outlook = ["msal>=1.31,<2", "msal-extensions>=1.2,<2", "PyJWT>=2.15,<3", "certifi>=2026.10.18", "urllib3>=2.8,<3"]
 artwork = ["Pillow>=13,<14"]
+video = ["yt-dlp>=2026.11.23,<2027"]
 
 [project.scripts]
 osa = "open_service_agents.cli:main"

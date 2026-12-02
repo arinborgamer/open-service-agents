@@ -1,0 +1,53 @@
+services:
+  - type: web
+    name: swite-studio-api
+    runtime: docker
+    plan: standard
+    numInstances: 1
+    autoDeployTrigger: "off"
+    healthCheckPath: /healthz
+    disk:
+      name: state
+      mountPath: /data
+      sizeGB: 10
+    envVars:
+      - key: OSA_RUN_WORKERS
+        value: "true"
+      - key: OSA_PAYMENT_MODE
+        value: live
+      - key: OSA_LIVE_PAYMENTS
+        value: "true"
+      - key: OSA_MAIL_ENABLED
+        value: "false"
+      - key: OSA_DELIVERY_ENABLED
+        value: "true"
+      - key: OSA_IMAP_ENABLED
+        value: "false"
+      - key: OSA_VIDEO_SPEECH_ENABLED
+        value: "true"
+      - key: OSA_GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: OSA_SMTP_HOST
+        value: smtp.gmail.com
+      - key: OSA_SMTP_PORT
+        value: "587"
+      - key: OSA_PUBLIC_URL
+        sync: false
+      - key: OSA_API_TOKEN
+        generateValue: true
+      - key: OSA_DOWNLOAD_SECRET
+        generateValue: true
+      - key: WHOP_API_KEY
+        sync: false
+      - key: WHOP_ACCOUNT_ID
+        value: biz_Q7Svq5Q5prY27w
+      - key: WHOP_WEBHOOK_SECRET
+        sync: false
+      - key: OSA_GEMINI_API_KEY
+        sync: false
+      - key: OSA_SMTP_USER
+        sync: false
+      - key: OSA_SMTP_PASSWORD
+        sync: false
+      - key: OSA_FROM_EMAIL
+        sync: false

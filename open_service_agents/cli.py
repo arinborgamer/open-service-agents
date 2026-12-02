@@ -81,7 +81,7 @@ def main():
     sub.add_parser("ledger")
     serve = sub.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
-    serve.add_argument("--port", type=int, default=8787)
+    serve.add_argument("--port", type=int)
     draft = sub.add_parser("draft-mail")
     draft.add_argument("recipient")
     draft.add_argument("subject")
@@ -217,9 +217,10 @@ def main():
             output({"recipient": args.email, "followups": "stopped", "status": args.status})
         elif args.command == "serve":
             from .server import make_server
-            server = make_server(store, args.host, args.port)
-            print(f"Open Service Agents API on {args.host}:{args.port}", flush=True)
-            server.serve_forever()
+            port = args.port if args.port is not None else int(os.environ.get("PORT", "8787"))
+            with make_server(store, args.host, port) as server:
+                print(f"Open Service Agents API on {args.host}:{server.server_port}", flush=True)
+                server.serve_forever()
     except KeyboardInterrupt:
         return
     except (ValueError, FileExistsError) as exc:

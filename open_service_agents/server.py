@@ -109,7 +109,7 @@ def make_server(store, host="127.0.0.1", port=8787, *, preview=False):
                         mode = b'preview' if preview else b'owner'
                         content = content.replace(b'<body>', b'<body data-workspace-mode="' + mode + b'">', 1)
                     return self.reply(200, content, mime)
-                if path == "/health":
+                if path in ("/health", "/healthz"):
                     return self.reply(200, {"status": "ok", "service": "open-service-agents", "version": __version__,
                                            "workspace_mode": 'preview' if preview else 'owner'})
                 if path.startswith('/creator-api/'):

@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -39,8 +40,10 @@ def video_url(value):
     host = p.hostname.lower()
     if p.scheme != 'https':
         raise ValueError('Use an HTTPS video URL.')
-    if host in ('instagram.com','www.instagram.com') and re.fullmatch(r'/(?:reel|p)/[A-Za-z0-9_-]+/?',p.path):
-        return 'https://www.instagram.com' + p.path.rstrip('/') + '/'
+    if host in ('instagram.com', 'www.instagram.com', 'm.instagram.com'):
+        post = re.fullmatch(r'/(?:[A-Za-z0-9_.]+/)?(reel|p)/([A-Za-z0-9_-]+)/?', p.path)
+        if post:
+            return f'https://www.instagram.com/{post[1]}/{post[2]}/'
     if host in ('youtube.com','www.youtube.com','m.youtube.com','youtu.be'):
         vid = p.path.strip('/') if host=='youtu.be' else parse_qs(p.query).get('v',[''])[0]
         if p.path.startswith(('/shorts/','/live/')):
@@ -75,8 +78,10 @@ def enqueue(store, data):
         raise ValueError('Choose a video usage basis.')
     note = models.text(data.get('permission_note'),'permission / research basis',2000)
     mode = data.get('mode','frames')
-    if mode != 'frames':
+    if mode != 'frames' and os.environ.get('OSA_VIDEO_SPEECH_ENABLED') != 'true':
         raise ValueError('This reader is frames-only; audio and transcription are disabled.')
+    if mode not in ('frames', 'speech'):
+        raise ValueError('Choose visual review or visual review with local speech.')
     if not integrations.watch_script().is_file() or not shutil.which('uv'):
         raise ValueError('Install the pinned video reader first.')
     project_id = data.get('project_id')
@@ -282,6 +287,37 @@ def review_video(video, cache, force_gemini=False, model_override=None):
     return review
 
 
+def _public_instagram_file(url, cache):
+    """Retry public downloads when the reader rejects absent upstream duration."""
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix='instagram-', dir=cache) as directory:
+        target = Path(directory)
+        code, _ = integrations.run_tool([
+            sys.executable, '-m', 'yt_dlp', '--ignore-config', '--no-cookies',
+            '--no-cookies-from-browser', '--no-plugin-dirs', '--no-cache-dir',
+            '--no-playlist', '--socket-timeout', '15', '--retries', '0',
+            '--extractor-retries', '0', '--max-filesize', '100M',
+            '--match-filters', 'duration <=? 180', '-f', 'b[ext=mp4]/b',
+            '-o', str(target / 'video.%(ext)s'), url,
+        ], timeout=90)
+        files = list(target.glob('video.mp4')) + list(target.glob('video.webm'))
+        if code or len(files) != 1 or files[0].stat().st_size > 100_000_000:
+            raise ValueError('Instagram did not provide a usable public video. It may require a login or be unavailable.')
+        code, duration = integrations.run_tool([
+            'ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+            '-of', 'default=noprint_wrappers=1:nokey=1', files[0],
+        ], timeout=20)
+        try:
+            seconds = float(duration.strip())
+        except ValueError:
+            raise ValueError('The Instagram file did not report a usable duration.') from None
+        if code or not 0 < seconds <= 180:
+            raise ValueError('Only Instagram videos no longer than three minutes can be reviewed.')
+        destination = cache / ('public-instagram' + files[0].suffix)
+        files[0].replace(destination)
+    return {'input': str(destination), 'duration': seconds, 'title': 'Instagram visual review'}
+
+
 def watch(input_value, cache, mode='frames'):
     """Trusted internal entry also supports an original local fixture for offline QA."""
     uv = shutil.which('uv')
@@ -302,10 +338,16 @@ def watch(input_value, cache, mode='frames'):
     if not isinstance(videos,list) or not videos or not isinstance(videos[0],dict):
         raise ValueError('Video reader returned an invalid video list.')
     if code or not result.get('ok') or videos[0].get('status')!='done':
-        raise ValueError('Video could not be read. It may require a login or be unavailable; no browser cookies were accessed.')
-    video=videos[0]
+        parsed = urlsplit(input_value)
+        if parsed.scheme == 'https' and parsed.hostname in ('instagram.com', 'www.instagram.com', 'm.instagram.com'):
+            video = _public_instagram_file(video_url(input_value), cache)
+        else:
+            raise ValueError('Video could not be read. It may require a login or be unavailable.')
+    else:
+        video = videos[0]
     if mode=='speech':
-        code,raw=integrations.run_tool([uv,'run','--script',Path(__file__).with_name('local_asr.py'),input_value],timeout=240)
+        source = video['input'] if str(video.get('input', '')).startswith(str(cache / 'public-instagram')) else input_value
+        code,raw=integrations.run_tool([uv,'run','--script',Path(__file__).with_name('local_asr.py'),source],timeout=240)
         try:
             speech=json.loads(raw)
         except (ValueError,TypeError):
@@ -377,9 +419,8 @@ def run_one(store, task_id=None, force_gemini=False, pause_on_quota=False):
         url = video_url(payload['url'])
         cache = store.root/'reader-cache'/row['id']
         video = watch(url,cache,payload['mode'])
-        if payload['mode'] == 'frames':
-            model = os.environ.get('OSA_FULL_AUTO_VISION_MODEL', 'gemini-3.5-flash-lite') if force_gemini else None
-            video['visual_review'] = review_video(video, cache, force_gemini=force_gemini, model_override=model)
+        model = os.environ.get('OSA_FULL_AUTO_VISION_MODEL', 'gemini-3.5-flash-lite') if force_gemini else None
+        video['visual_review'] = review_video(video, cache, force_gemini=force_gemini, model_override=model)
         result = collect(video,cache,store.root/'reader-media'/row['id'])
         with store.connect() as db:
             db.execute("UPDATE reader_media SET state='ready',result=?,error=NULL WHERE id=? AND state='running'",

@@ -265,8 +265,8 @@ def attach_visual_review(store, data):
         raise ValueError('Choose a completed Reel visual review.')
     from . import media
     task = media.get(store, task_id)
-    if task['state'] != 'ready' or task['payload'].get('mode') != 'frames':
-        raise ValueError('Only a completed frames-only review can be attached.')
+    if task['state'] != 'ready' or task['payload'].get('mode') not in ('frames', 'speech'):
+        raise ValueError('Only completed visual observations can be attached.')
     if task['payload'].get('project_id') != project_id:
         raise ValueError('This Reel review was not queued for the selected creator project.')
     if task['payload'].get('rights') not in ('owned', 'permission', 'licensed'):
@@ -310,6 +310,7 @@ def attach_visual_review(store, data):
 
 def full_auto_analysis(creator, query, review):
     """Create a provisional product concept and pitch from public, visible evidence only."""
+    from .brand import CONTACT_EMAIL
     name = models.text(creator.get('name') or 'there', 'creator name', 150)
     niche = models.text(creator.get('niche') or query, 'creator niche', 500)
     notes = models.text(creator.get('audience_notes') or 'No public audience details found; validate directly with the creator.', 'public profile context', 2000)
@@ -358,7 +359,9 @@ def full_auto_analysis(creator, query, review):
                      'Creator permission and editorial approval are required before adapting content or generating a sale-ready product.')
     pitch = (f'Hi {name}, I noticed your Reel’s visual sequence: “{observation}” '
              f'It made me wonder whether a creator-led {format_name} could help your audience with a practical next step. '
-             'Would you be open to a short sW1TE discovery call to shape an idea together? No content is being used without your approval.')
+             'There’s $0 upfront. We’d use Whop checkout in USD and discuss a 60% creator / 40% sW1TE split '
+             'for eligible sales attributed to your affiliate code. '
+             f'Open to a short discovery call? You can reach us at {CONTACT_EMAIL}.')
     return {'score':score, 'rationale':rationale, 'product_brief':product_brief,
             'pitch_draft':pitch, 'visual_observation':observation,
             'visual_summary':visual_summary, 'review_observations':visual_text,

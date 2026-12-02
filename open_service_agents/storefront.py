@@ -130,7 +130,8 @@ def start_checkout(store, pid, customer, nonce):
     if os.environ.get('OSA_PAYMENT_MODE','demo') == 'live':
         credentials = 'OSA_MICROSOFT_CLIENT_ID' if os.environ.get('OSA_MAIL_AUTH') == 'microsoft' else 'OSA_SMTP_PASSWORD'
         configured = all(os.environ.get(k) for k in ('OSA_SMTP_HOST','OSA_SMTP_USER',credentials,'OSA_FROM_EMAIL'))
-        if os.environ.get('OSA_MAIL_ENABLED') != 'true' or not configured or urlsplit(os.environ.get('OSA_PUBLIC_URL','')).scheme != 'https':
+        delivery_enabled = any(os.environ.get(name) == 'true' for name in ('OSA_MAIL_ENABLED', 'OSA_DELIVERY_ENABLED'))
+        if not delivery_enabled or not configured or urlsplit(os.environ.get('OSA_PUBLIC_URL','')).scheme != 'https':
             raise ValueError('Live public checkout requires configured delivery email and a public HTTPS URL.')
     customer = email(customer)
     try:

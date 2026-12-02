@@ -68,7 +68,9 @@ def _handoff_body(store, mid):
 
 
 def send_one(store):
-    if os.environ.get("OSA_MAIL_ENABLED") != "true":
+    outreach_enabled = os.environ.get("OSA_MAIL_ENABLED") == "true"
+    delivery_enabled = outreach_enabled or os.environ.get("OSA_DELIVERY_ENABLED") == "true"
+    if not delivery_enabled:
         return None
     auth = os.environ.get('OSA_MAIL_AUTH', 'password')
     if auth not in ('password', 'microsoft'):
@@ -90,6 +92,7 @@ def send_one(store):
             return None
         for _ in range(100):
             row = db.execute("""SELECT m.* FROM mail m WHERE state='approved' AND due<=?
+            AND (? OR substr(id, 1, 9) = 'delivery_')
             AND (id LIKE 'delivery_%' OR recipient NOT IN (SELECT email FROM suppressions))
             AND NOT EXISTS (SELECT 1 FROM campaign_mail follow WHERE follow.mail_id=m.id AND follow.variant LIKE '%-followup'
                 AND NOT EXISTS (SELECT 1 FROM campaign_mail first JOIN mail initial ON initial.id=first.mail_id
@@ -97,7 +100,7 @@ def send_one(store):
                     AND first.variant IN ('A','B') AND initial.state='sent'
                     AND initial.sent + COALESCE((SELECT delay_seconds FROM campaign_followup_delays WHERE mail_id=m.id),
                         MAX(86400,m.due-initial.due))<=?))
-            ORDER BY due LIMIT 1""", (time.time(), time.time())).fetchone()
+            ORDER BY due LIMIT 1""", (time.time(), outreach_enabled, time.time())).fetchone()
             if not row:
                 return None
             try:

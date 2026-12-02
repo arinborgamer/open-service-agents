@@ -95,7 +95,9 @@ def create_checkout_configuration(variant_id: str, metadata: dict | None = None,
     purchase_url = checkout.get("purchase_url")
     if not isinstance(checkout_id, str) or not checkout_id.startswith("ch_"):
         raise RuntimeError("Whop checkout response is missing a valid checkout ID.")
-    if not isinstance(purchase_url, str) or urlsplit(purchase_url).scheme != "https":
+    parsed = urlsplit(purchase_url) if isinstance(purchase_url, str) else None
+    if (not parsed or parsed.scheme != "https" or parsed.netloc.lower() not in ("whop.com", "www.whop.com")
+            or not parsed.path.startswith("/checkout/")):
         raise RuntimeError(f"Whop created checkout {checkout_id}, but returned no valid hosted purchase URL.")
     return {"checkout_id": checkout_id, "purchase_url": purchase_url}
 
@@ -148,7 +150,7 @@ def create_creator_catalog(title: str, description: str, price_usd: float, creat
 def create_creator_checkout(title: str, description: str, price_usd: float,
                             creator_handle: str, redirect_url: str | None = None,
                             affiliate_code: str | None = None,
-                            existing_catalog: dict | None = None) -> dict:
+                            existing_catalog: dict | None = None, *, order_id: str | None = None) -> dict:
     """Create a product, one-time USD variant and hosted checkout URL.
 
     Affiliate commission attribution is separate from a guaranteed net-revenue
@@ -171,6 +173,8 @@ def create_creator_checkout(title: str, description: str, price_usd: float,
             or not isinstance(catalog.get("variant_id"), str)
             or not catalog["variant_id"].startswith("plan_")):
         raise ValueError("existing_catalog must contain valid Whop product_id and variant_id values.")
-    checkout = create_checkout_configuration(catalog["variant_id"],
-        {"creator_handle": creator_handle.strip(), "split": "60_40"}, redirect_url, affiliate_code)
+    metadata = {"creator_handle": creator_handle.strip(), "split": "60_40"}
+    if order_id:
+        metadata["order_id"] = order_id
+    checkout = create_checkout_configuration(catalog["variant_id"], metadata, redirect_url, affiliate_code)
     return {**catalog, **checkout}

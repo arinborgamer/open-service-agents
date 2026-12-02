@@ -11,6 +11,7 @@
         <label>Collaboration (optional)<select name="project_id"><option value="">Research library only</option></select></label>
         <label>Usage basis<select name="rights"><option value="permission">Creator permission granted</option><option value="owned">My original video</option><option value="licensed">Licensed for adaptation</option><option value="public_reference">Public research only</option></select></label>
         <label>Permission / research reference<textarea name="permission_note" rows="3" required maxlength="2000"></textarea></label>
+        <label id="reader-speech-choice" hidden>Review mode<select name="mode" disabled><option value="frames">Visual review</option><option value="speech">Visual review and local speech</option></select></label>
         <label class="check"><input type="checkbox" name="permission_confirmed" required>I have permission or a valid basis to process this video.</label>
         <label class="check"><input type="checkbox" name="visual_review_confirmed" required>I approve sampled frames going to Gemini if needed, and have permission to share this content with it.</label><button>Queue visual review</button></form>
       <p class="compact-note">Video tasks run in the separate reader worker. A restricted video may still require owner setup; this does not bypass access controls.</p>
@@ -33,6 +34,8 @@
       const link=el('a','Open GitHub repository');link.href=tool.repository;link.target='_blank';link.rel='noreferrer';card.append(link);$('#reader-tools').append(card);
     }
     const videoForm=$('#reader-video-form');
+    $('#reader-speech-choice').hidden=!catalog.speech_enabled;
+    videoForm.elements.mode.disabled=!catalog.speech_enabled;
     populateSelect(videoForm.elements.project_id,[['','Research library only'],...projects.map(p=>[p.id,p.name+' · '+p.product_title])]);
     $('#instagram-readiness').textContent=catalog.instagram_enabled?'Owner-enabled Instagram session route. Experimental; platform limits apply.':'Session access is off. Complete owner-controlled Agent Reach setup/login before enabling this route. Web discovery works independently.';
     $('#reader-instagram-form button').disabled=!catalog.instagram_enabled;

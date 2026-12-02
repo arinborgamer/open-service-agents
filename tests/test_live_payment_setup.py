@@ -26,6 +26,13 @@ class WhopSetupTests(unittest.TestCase):
             self.assertTrue(hasattr(live_payment_setup, 'status'))
             run.assert_not_called()
 
+    def test_setup_reports_live_flags_from_the_private_runtime_file(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {}, clear=True):
+            env = Path(directory) / '.env'
+            runtime = Path(directory) / 'runtime.env'
+            runtime.write_text('OSA_PAYMENT_MODE=live\nOSA_LIVE_PAYMENTS=true\n', encoding='utf-8')
+            self.assertTrue(whop_setup.status(env, runtime)['live_payments'])
+
 
 if __name__ == '__main__':
     unittest.main()
