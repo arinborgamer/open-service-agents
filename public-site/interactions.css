@@ -1,0 +1,43 @@
+/* Phase 1: paper/obsidian surfaces; illustration motion never gates ordinary contact. */
+:root{--paper:#f8fafc;--ink:#0f172a;--blue:#2563eb;--line:rgba(15,23,42,.08);--ease:cubic-bezier(.16,1,.3,1)}
+html{scrollbar-gutter:stable}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:9;background:url('/assets/paper-grain.svg');opacity:.025}
+h1{letter-spacing:-.06em;line-height:1}h2{letter-spacing:-.055em}.deck-copy>span,.step-number{font-variant-numeric:tabular-nums}
+.primary{box-shadow:inset 0 1px 0 #ffffff40}.scene,.work-visual,.contact-card{box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)}
+.ink-button:active{transform:none}
+.glass-nav{box-shadow:inset 0 1px 0 #fff8}.nav-lens{box-shadow:inset 0 1px 0 #fffc,0 0 0 1px #0f172a08}.book{box-shadow:6px 10px 0 #0f172a08}.mini-cover{box-shadow:5px 8px 0 #0f172a0a}
+.brand-stage{margin:0;display:grid;place-items:center;background:#0b0e14;color:#f8fafc;border-radius:12px}.brand-stage canvas{opacity:.7}.stage-wordmark{position:relative;font-size:clamp(56px,9vw,142px);font-weight:700;letter-spacing:-.07em}.process-section{background:#2563eb}
+.ignite-control{margin-top:26px;display:inline-flex;flex-direction:column;align-items:center;gap:6px}
+.hold-button{position:relative;isolation:isolate;overflow:hidden;display:flex;gap:36px;align-items:center;border:1px solid #0f172a24;background:#f8fafc;color:var(--ink);padding:12px 20px;border-radius:100px;font-size:12px;min-height:48px;touch-action:none;user-select:none;-webkit-user-select:none;transition:scale .15s cubic-bezier(.2,.8,.2,1),box-shadow .15s}
+.hold-button>span:not(.hold-meter){position:relative;z-index:1}.hold-button>span:last-child{font-size:19px}
+.hold-meter{position:absolute;inset:0;background:linear-gradient(90deg,#2563eb24,#06b6d449,#2563eb99);transform:scaleX(var(--hold,0));transform-origin:left;pointer-events:none}
+.hold-button[data-state=holding]{box-shadow:0 0 22px #2563eb30,inset 0 0 0 1px #2563eb36}
+.hold-button.is-hot{animation:heat-detent .1s linear infinite alternate}
+.hold-button:active{scale:.985}
+#ignite-status{font-size:10px;color:var(--muted);margin:0;min-height:16px}
+@keyframes heat-detent{from{translate:-.3px 0}to{translate:.3px .15px}}
+.portal-open{overflow:hidden}
+.studio-mode{inset:0;margin:0;border:0;border-radius:0;padding:0;background:#060a0f;color:#f8fafc;width:100%;height:100dvh;max-width:none;max-height:none;overflow:auto;box-shadow:none}
+.studio-mode::backdrop{background:#060a0f;backdrop-filter:none}
+#dark-field{position:fixed;inset:0;width:100%;height:100%;opacity:.45;pointer-events:none}
+.dark-content{position:relative;min-height:100%;display:flex;flex-direction:column;padding:40px clamp(24px,5vw,80px);z-index:1}
+.dark-header{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.restore-button{background:transparent;color:#e2e8f0;border:1px solid #ffffff26;padding:12px 18px;border-radius:100px;font-size:12px;min-height:44px}
+.restore-button span{margin-left:20px}.restore-button:hover{background:#ffffff0a}
+.studio-mode :focus-visible{outline:2px solid #67e8f9;outline-offset:5px}
+.dark-message{margin:auto 0;max-width:1000px;padding:80px 0}
+.dark-message .section-label{color:#94a3b8}
+.dark-message h2{font-size:clamp(42px,7vw,100px);line-height:1.05;margin-bottom:30px;letter-spacing:-.055em}
+.dark-message>p:not(.section-label){color:#94a3b8;font-size:15px;margin-bottom:28px}
+.dark-footer{font-size:11px;color:#94a3b8;margin:0}
+.burn-overlay,.burn-particles{position:fixed;inset:0;width:100%;height:100%;pointer-events:none!important;z-index:10}
+.burn-particles{z-index:11}
+@media(max-width:760px){.hero{padding-top:10px}.ignite-control{margin-top:20px}.dark-content{padding-top:24px;padding-bottom:24px}.dark-header .wordmark{font-size:24px}.restore-button{padding:10px 12px;font-size:11px}.restore-button span{margin-left:8px}.dark-message{padding:70px 0}}
+@media(prefers-reduced-motion:reduce){.scene canvas{display:block}.hold-button.is-hot{animation:none}.hold-button{scale:1!important}}
+
+.brand-stage{background:radial-gradient(ellipse at 40% 46%,#211e39,#0b0e14 70%);min-height:260px;height:clamp(300px,39vw,565px);overflow:hidden;isolation:isolate;border:1px solid #202538}
+.brand-stage canvas{display:none;opacity:1;pointer-events:none}
+.brand-stage[data-renderer=webgl2] canvas{display:block}
+.brand-stage[data-renderer=webgl2] .stage-wordmark{visibility:hidden}
+.stage-wordmark{color:#f8fafc;text-shadow:0 2px 0 #656780}
+@media(max-width:760px){.brand-stage{height:clamp(260px,62vw,430px)}}

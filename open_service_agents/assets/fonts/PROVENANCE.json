@@ -1,0 +1,48 @@
+{
+  "google_fonts_revision": "7af0d90b4d532ffa4b041937b560c6df4e7b1e95",
+  "build_dependency": "fonttools==4.68.0",
+  "fonts": [
+    {
+      "file": "Manrope-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/manrope/Manrope%5Bwght%5D.ttf",
+      "source_sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "sha256": "9a12b5695729017030da64765866d142a8f3e1a38968b8fbe7c98ac395c7928d",
+      "axes": {
+        "wght": 400
+      },
+      "license": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/manrope/OFL.txt"
+    },
+    {
+      "file": "Manrope-Bold.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/manrope/Manrope%5Bwght%5D.ttf",
+      "source_sha256": "3ae11c49db0455a3cc33e37d380f20fdb8c7f8b41dc07625c177e3d87a9d6ae6",
+      "sha256": "ae3174c3643279cdf8baffee5c2a61bd38a510aee2b0d9da73418591961a9528",
+      "axes": {
+        "wght": 700
+      },
+      "license": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/manrope/OFL.txt"
+    },
+    {
+      "file": "SourceSerif4-Regular.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/sourceserif4/SourceSerif4%5Bopsz%2Cwght%5D.ttf",
+      "source_sha256": "97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b",
+      "sha256": "9882cb5abd56d9950cafbcc3c92ffe417eeb0224396f8b7ea98c0f858d0b3727",
+      "axes": {
+        "wght": 400,
+        "opsz": 14
+      },
+      "license": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/sourceserif4/OFL.txt"
+    },
+    {
+      "file": "SourceSerif4-Bold.ttf",
+      "source": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/sourceserif4/SourceSerif4%5Bopsz%2Cwght%5D.ttf",
+      "source_sha256": "97b2d4da6e3cb494b5a1e66ae176914d852ccabef49e0c02c0df25f3e39aca0b",
+      "sha256": "635efc3353133bbff047c334723d65b775dd3099d10e1a05ce9a46a37c93c9e8",
+      "axes": {
+        "wght": 700,
+        "opsz": 14
+      },
+      "license": "https://raw.githubusercontent.com/google/fonts/7af0d90b4d532ffa4b041937b560c6df4e7b1e95/ofl/sourceserif4/OFL.txt"
+    }
+  ]
+}

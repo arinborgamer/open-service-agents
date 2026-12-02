@@ -126,15 +126,15 @@ def read_source(url, rights='public_reference'):
             'truncated': len(content) > 5000, 'retrieved': time.time()}
 
 
-def discover_creators(query, source='brave'):
+def discover_creators(query, source='agent-reach'):
     query = text(query, 'search query', 300)
-    if source == 'brave':
-        rows = search(query)
+    if source in ('agent-reach', 'brave'):
+        rows = search(query, backend=source)
         return [{'name': r['title'][:150], 'profile_url': r['url'], 'niche': query,
                  'audience_notes': r['text'][:2000] or 'Inspect source for audience fit.',
-                 'evidence_type': 'search_snippet', 'email': None} for r in rows]
+                 'evidence_type': r.get('evidence_type','search_snippet'), 'email': None} for r in rows]
     if source != 'youtube':
-        raise ValueError('Discovery source must be brave or youtube.')
+        raise ValueError('Discovery source must be agent-reach, brave or youtube.')
     key = os.environ.get('OSA_YOUTUBE_API_KEY')
     if not key:
         raise ValueError('Configure OSA_YOUTUBE_API_KEY for YouTube discovery.')
@@ -153,6 +153,95 @@ def discover_creators(query, source='brave'):
             for r in details.get('items', [])]
 
 
+AUTO_NICHES = (
+    'fitness coach creator', 'solo SaaS and AI builder creator', 'video editing creator',
+    'personal finance educator creator', 'productivity creator', 'graphic design educator creator',
+    'home cooking creator', 'photography educator creator', 'language learning creator',
+    'career coaching creator', 'beauty and skincare creator', 'music production creator',
+    'gaming streamer creator', 'travel creator', 'parenting creator', 'DIY craft creator',
+    'illustration and art creator', 'comedy storytelling creator', 'small business creator',
+)
+
+
+def auto_query_plan(theme=''):
+    """Finite, inspectable query plan; each query is used once before rotation."""
+    seed = text(theme, 'broad niche seed', 120).strip() if isinstance(theme, str) and theme.strip() else ''
+    niches = [seed + ' ' + niche for niche in AUTO_NICHES] if seed else list(AUTO_NICHES)
+    return list(dict.fromkeys(f'site:instagram.com {niche} creator Reels' for niche in niches))
+
+
+def _auto_tables(db):
+    db.execute('CREATE TABLE IF NOT EXISTS auto_search_queries(query TEXT PRIMARY KEY,uses INTEGER NOT NULL DEFAULT 0,yielded INTEGER NOT NULL DEFAULT 0,last_used REAL NOT NULL DEFAULT 0)')
+    db.execute('CREATE TABLE IF NOT EXISTS full_auto_events(id TEXT PRIMARY KEY,kind TEXT NOT NULL,message TEXT NOT NULL,project_id TEXT,created REAL NOT NULL)')
+    db.execute('CREATE TABLE IF NOT EXISTS full_auto_runs(id TEXT PRIMARY KEY,profile_key TEXT NOT NULL,project_id TEXT,status TEXT NOT NULL,created REAL NOT NULL,updated REAL NOT NULL)')
+    db.execute('CREATE UNIQUE INDEX IF NOT EXISTS idx_full_auto_profile_key ON full_auto_runs(profile_key)')
+    db.execute('CREATE TABLE IF NOT EXISTS full_auto_config(id INTEGER PRIMARY KEY CHECK(id=1),opted_in INTEGER NOT NULL DEFAULT 0,running INTEGER NOT NULL DEFAULT 0,seed TEXT NOT NULL DEFAULT \'\',cycle_cap INTEGER NOT NULL DEFAULT 5,daily_cap INTEGER NOT NULL DEFAULT 15,paused_reason TEXT NOT NULL DEFAULT \'\',updated REAL NOT NULL DEFAULT 0)')
+
+
+def next_auto_query(store, theme=''):
+    now = time.time()
+    plan = auto_query_plan(theme)
+    placeholders = ','.join('?' for _ in plan)
+    with store.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        _auto_tables(db)
+        for query in plan:
+            db.execute('INSERT OR IGNORE INTO auto_search_queries(query) VALUES(?)', (query,))
+        query = db.execute(f'SELECT query FROM auto_search_queries WHERE query IN ({placeholders}) ORDER BY uses,last_used,query LIMIT 1', plan).fetchone()[0]
+        db.execute('UPDATE auto_search_queries SET uses=uses+1,last_used=? WHERE query=?', (now, query))
+    return query
+
+
+def record_auto_query_yield(store, query, yielded):
+    with store.connect() as db:
+        _auto_tables(db)
+        db.execute('UPDATE auto_search_queries SET yielded=yielded+? WHERE query=?', (max(0, int(yielded)), query))
+
+
+def deduplicate_auto_creators(store, candidates):
+    """Remove duplicate candidates and profiles already present in creator projects."""
+    seen = set()
+    with store.connect() as db:
+        _auto_tables(db)
+        existing = [json.loads(row[0]).get('profile_url', '') for row in
+                    db.execute('SELECT content FROM creator_projects')]
+        prior_runs = [row[0] for row in db.execute('SELECT profile_key FROM full_auto_runs')]
+    seen.update(profile_identity(url) for url in existing if url)
+    seen.update(prior_runs)
+    unique = []
+    for candidate in candidates:
+        if not isinstance(candidate, dict) or not candidate.get('profile_url'):
+            continue
+        try:
+            key = profile_identity(candidate['profile_url'])
+        except ValueError:
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(candidate)
+    return unique
+
+
+def discover_auto_creators(store, theme='', source='agent-reach', limit=10):
+    query = next_auto_query(store, theme)
+    candidates = discover_creators(query, source)[:max(1, min(int(limit), 10))]
+    unique = deduplicate_auto_creators(store, candidates)
+    record_auto_query_yield(store, query, len(unique))
+    return query, unique
+
+
+def profile_identity(url):
+    """Normalize Instagram handles without changing case-sensitive paths on other sites."""
+    parsed = public_url(url)
+    host = parsed.hostname.lower()
+    if host in ('instagram.com', 'www.instagram.com', 'm.instagram.com'):
+        path = parsed.path.strip('/')
+        if path and '/' not in path:
+            return 'instagram.com/' + path.lower()
+    return url
+
+
 def save_lead(store, data):
     url = text(data.get('profile_url'), 'profile URL', 2048)
     public_url(url)  # URL metadata is not automatically fetched.
@@ -168,6 +257,17 @@ def save_lead(store, data):
         raise ValueError('Record a specific contact basis before qualifying a lead.')
     lid = hashlib.sha256(url.encode()).hexdigest()[:24]
     with store.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        terminal = any(profile_identity(json.loads(r['content'])['profile_url']) == profile_identity(url) and
+                       json.loads(r['content']).get('status') in ('declined', 'opt-out')
+                       for r in db.execute('SELECT content FROM creator_projects'))
+        if terminal:
+            clean['status'] = 'declined'
+            if clean['email']:
+                db.execute('INSERT OR REPLACE INTO suppressions VALUES(?,?)',
+                           (clean['email'], 'creator project declined or opted out'))
+                db.execute("UPDATE mail SET state='cancelled' WHERE recipient=? AND state IN ('draft','approved') AND id NOT LIKE 'delivery_%'",
+                           (clean['email'],))
         db.execute('INSERT INTO leads(id,profile_url,content,updated) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET content=excluded.content,updated=excluded.updated',
                    (lid, url, json.dumps(clean), time.time()))
     return {'id': lid, **clean}

@@ -247,7 +247,7 @@ class StudioTests(unittest.TestCase):
             self.assertEqual(err.exception.code,401)
         req=urllib.request.Request(base+'/shop/checkout',data=b'product_id=guide',headers={'Origin':'https://evil.example'})
         with self.assertRaises(urllib.error.HTTPError) as err:urllib.request.urlopen(req)
-        self.assertEqual(err.exception.code,401)
+        self.assertEqual(err.exception.code,404)
 
 
 if __name__=='__main__':unittest.main()

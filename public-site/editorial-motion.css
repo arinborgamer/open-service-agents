@@ -1,0 +1,22 @@
+/* Text flow belongs to the hidden native word; mechanical reels are overlays. */
+.roll-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.roll-word{position:relative;display:inline-flex;white-space:nowrap;vertical-align:baseline}
+.roll-word-reference{visibility:hidden;pointer-events:none}
+.roll-word-visual{position:absolute;inset:0;pointer-events:none}
+.roll-slot{position:absolute;top:50%;display:inline-block;height:1em;line-height:1;overflow:visible;transform:translateY(-50%);text-align:left}
+.roll-glyph-reference{visibility:hidden}
+.roll-strip{position:absolute;left:0;top:0;display:block;line-height:1;transform:translate3d(0,-6em,0)}
+.roll-strip>span{display:block;height:1em;line-height:1;white-space:pre;visibility:hidden}
+.roll-strip>span:last-child{visibility:visible}
+[data-roll-state="rolling"] .roll-slot{overflow:hidden}
+[data-roll-state="rolling"] .roll-strip>span{visibility:visible}
+.glass-nav .nav-lens{left:0;bottom:auto;transform-origin:0 50%;transition:none;border-radius:100px;will-change:transform}
+.glass-nav a:active,.button:active,.round-button:active,.deck-open:active{scale:.985}
+.glass-nav a,.button,.round-button,.deck-open{transition:scale 150ms cubic-bezier(.2,.8,.2,1)}
+.button>span{transition:none}
+@media(prefers-reduced-motion:reduce){
+  .glass-nav .nav-lens{will-change:auto}
+  .glass-nav a:active,.button:active,.round-button:active,.deck-open:active{scale:1}
+  .roll-strip{transform:translate3d(0,-6em,0)!important}
+  .button>span{transform:none!important}
+}

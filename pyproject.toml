@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.1.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -9,12 +9,13 @@ description = "Evidence-led digital product, creator partnership, and fulfillmen
 requires-python = ">=3.11"
 license = "MIT"
 readme = "README.md"
-dependencies = []
+dependencies = ["tzdata>=2025.2,<2028"]
 
 [project.optional-dependencies]
 pdf = ["reportlab>=4.4,<5"]
-research = ["youtube-transcript-api>=1.2,<2"]
-outlook = ["msal>=1.31,<2", "msal-extensions>=1.2,<2"]
+research = ["youtube-transcript-api>=1.2,<2", "certifi>=2026.10.18", "urllib3>=2.8,<3"]
+outlook = ["msal>=1.31,<2", "msal-extensions>=1.2,<2", "PyJWT>=2.15,<3", "certifi>=2026.10.18", "urllib3>=2.8,<3"]
+artwork = ["Pillow>=13,<14"]
 
 [project.scripts]
 osa = "open_service_agents.cli:main"
@@ -23,4 +24,4 @@ osa = "open_service_agents.cli:main"
 include = ["open_service_agents*"]
 
 [tool.setuptools.package-data]
-open_service_agents = ["web/*"]
+open_service_agents = ["web/*", "assets/fonts/*.ttf", "assets/fonts/*.txt", "assets/fonts/*.json"]

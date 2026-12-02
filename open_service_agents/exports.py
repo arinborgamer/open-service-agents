@@ -38,16 +38,30 @@ def bundle(job):
     if job["state"] != "ready":
         raise ValueError("Product generation is not complete.")
     content = manuscript(job)
+    from . import product_design
+    design=product_design.for_job(job)
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("product.md", content)
-        archive.writestr("product.html", html_document(job["brief"]["topic"], content))
+        archive.writestr("product.html", product_design.render_html(job) if design else html_document(job["brief"]["topic"], content))
+        from .product_pack import companions
+        for name, value in companions(job).items():
+            archive.writestr(name, value)
         has_pdf = pdf_available()
         if has_pdf:
             archive.writestr('product.pdf', pdf_bytes(job))
+        extra=[]
+        if design:
+            archive.writestr('design.json',json.dumps(design,indent=2))
+            archive.writestr('workbook.html',product_design.render_html(job,'workbook'));extra.append('workbook.html')
+            if has_pdf:
+                archive.writestr('workbook.pdf',product_design.render_pdf(job,'workbook'));extra.append('workbook.pdf')
+            for name,value in product_design.font_assets().items():archive.writestr(name,value)
         archive.writestr('CONTENTS.json', json.dumps({'edition_id': job['id'], 'topic': job['brief']['topic'],
             'chapters': job['brief'].get('chapter_count', 3), 'demo': job['provider'] == 'demo',
-            'formats': ['Markdown', 'HTML'] + (['PDF'] if has_pdf else [])}, indent=2))
+            'formats': ['Markdown', 'HTML'] + (['PDF'] if has_pdf else []),
+            'companions': ['workbook.md', 'checklist.md', 'mindmap.mmd', 'mindmap.json', 'mindmap.svg','learning-blocks.json']+extra,
+            **({'design':design} if design else {})}, indent=2))
         archive.writestr("README.txt", "Original editorial draft. Includes a readable HTML edition and Markdown source.\n" +
             ('PDF edition included.\n' if has_pdf else 'PDF was not included: the operator has not installed the optional PDF dependency.\n'))
     return out.getvalue()
@@ -61,8 +75,13 @@ def export_job(store, job_id, destination):
     dest.mkdir(parents=True, exist_ok=True)
     for stage, a in job["artifacts"].items():
         (dest / (stage + ".md")).write_text("# " + a["title"] + "\n\n" + a["body"], encoding="utf-8")
-    (dest / "product.zip").write_bytes(bundle(job))
-    (dest / "product.html").write_text(html_document(job["brief"]["topic"], manuscript(job)), encoding="utf-8")
+    content=store.product_bundle(job_id)
+    (dest / "product.zip").write_bytes(content)
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        for name in archive.namelist():
+            target=(dest/name).resolve()
+            if not target.is_relative_to(dest.resolve()):raise ValueError('Invalid approved bundle path.')
+            target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(archive.read(name))
     funnel = {"version": 1, "pages": [
         {"id": "sample", "type": "lead-magnet", "next": "offer"},
         {"id": "offer", "type": "sales", "next": "checkout"},
@@ -83,6 +102,18 @@ def pdf_available():
 
 
 def pdf_bytes(job):
+    if job['state'] != 'ready':
+        raise ValueError('Wait for the job to become ready.')
+    if job['brief'].get('design') is not None:
+        from .product_design import render_pdf
+        try:
+            return render_pdf(job)
+        except ImportError as exc:
+            raise ValueError('Install PDF support: pip install -e .[pdf]') from exc
+    return _legacy_pdf_bytes(job)
+
+
+def _legacy_pdf_bytes(job):
     try:
         from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
         from reportlab.lib.styles import getSampleStyleSheet
@@ -132,7 +163,7 @@ def pdf_bytes(job):
 
 
 def pdf_export(store, job_id, destination):
-    content = pdf_bytes(store.job(job_id))
+    content = store.product_pdf(job_id)
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_bytes(content)

@@ -11,6 +11,8 @@ import unittest
 import urllib.request
 import urllib.error
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from unittest.mock import patch
 from open_service_agents import models, payments, mail
 from open_service_agents.storage import Store
@@ -63,7 +65,8 @@ class Workflows(unittest.TestCase):
         self.assertEqual(job["state"], "ready")
         self.assertEqual(set(job["artifacts"]), set(STAGES))
         z = zipfile.ZipFile(io.BytesIO(bundle(job)))
-        self.assertEqual(set(z.namelist()), {"product.md", "product.html", "README.txt", "CONTENTS.json"} | ({'product.pdf'} if pdf_available() else set()))
+        self.assertEqual(set(z.namelist()), {"product.md", "product.html", "README.txt", "CONTENTS.json",
+            "workbook.md", "checklist.md", "mindmap.mmd", "mindmap.json", "mindmap.svg", "learning-blocks.json"} | ({'product.pdf'} if pdf_available() else set()))
         self.assertIn(b"DEMO FIXTURE", z.read("product.md"))
         self.assertNotIn(b"audience_notes", z.read("product.md"))
         export_job(self.store, jid, Path(self.tmp.name) / "exports")
@@ -74,6 +77,26 @@ class Workflows(unittest.TestCase):
         self.assertEqual(a, self.store.enqueue(self.brief, "demo", "key"))
         with self.assertRaises(ValueError):
             self.store.enqueue({**self.brief, "topic": "Different"}, "demo", "key")
+
+    def test_concurrent_submissions_with_one_key_return_the_same_job(self):
+        connect = self.store.connect
+        start = threading.Barrier(4)
+
+        @contextmanager
+        def delayed_insert():
+            with connect() as db:
+                # Model a slow first write while other HTTP handlers retry the same request.
+                db.set_trace_callback(lambda sql: time.sleep(0.05) if sql.startswith("INSERT INTO jobs") else None)
+                yield db
+
+        def submit():
+            start.wait(timeout=5)
+            return self.store.enqueue(self.brief, "demo", "shared-request")
+
+        with patch.object(self.store, "connect", delayed_insert), ThreadPoolExecutor(4) as pool:
+            jobs = [pool.submit(submit) for _ in range(4)]
+            self.assertEqual(len({job.result(timeout=10) for job in jobs}), 1)
+        self.assertEqual(len(self.store.jobs()), 1)
 
     def test_checkpoint_resume_does_not_regenerate_finished_stage(self):
         jid = self.store.enqueue(self.brief, "demo")
@@ -141,7 +164,10 @@ class Workflows(unittest.TestCase):
         self.event(p, "retry-other-id")
         self.assertTrue(payments.download(self.store, signed).startswith(b"PK"))
         totals = payments.ledger(self.store)["totals"]
-        self.assertEqual(totals, [{"mode": "demo", "currency": "INR", "gross_minor": 9900, "accrued_partner_share_minor": 2970}])
+        self.assertEqual(totals, [{
+            "mode": "demo", "currency": "INR", "gross_minor": 9900,
+            "accrued_partner_share_minor": 2970, "accrued_business_share_minor": 6930,
+        }])
 
     def test_forged_webhook_and_wrong_mode(self):
         order = self.order()
@@ -213,9 +239,79 @@ class Workflows(unittest.TestCase):
         self.assertIn("citations", schema["required"])
         self.assertEqual(schema["properties"]["citations"]["items"]["enum"], ["S1"])
         self.assertEqual(schema["properties"]["citations"]["minItems"], 1)
+        task = json.loads(request.call_args.args[1]['messages'][-1]['content'])['task']
+        self.assertEqual(task, {'stage': 'chapter_1', 'instruction': 'Write section'})
         # A captured real response omitted citations. Never fill them in silently.
         with self.assertRaises(ValueError):
             models.artifact({"title": "Section", "body": "Original draft"}, {"S1"})
+
+    def test_real_model_duplicate_chapter_is_not_saved_or_marked_ready(self):
+        from open_service_agents.providers import Demo
+
+        class RepeatingModel(Demo):
+            name = 'ollama'
+            model = 'repeating-test-model'
+
+            def generate(self, stage, instruction, context):
+                if stage == 'chapter_2':
+                    self.context = context
+                return super().generate(stage, instruction, context)
+
+        model = RepeatingModel()
+        jid = self.store.enqueue(self.brief, 'ollama')
+        with patch('open_service_agents.pipeline.provider', return_value=model):
+            with self.assertRaisesRegex(ValueError, 'repeats'):
+                run_one(self.store)
+        saved = self.store.job(jid)
+        self.assertEqual(saved['state'], 'queued')
+        self.assertIn('chapter_1', saved['artifacts'])
+        self.assertNotIn('chapter_2', saved['artifacts'])
+        self.assertIn('chapter_1', model.context['completed_sections'])
+
+    def test_local_prompt_budget_rejects_oversize_context_before_call(self):
+        maximum_brief = models.brief({**self.brief, 'chapter_count': 12, 'creators': [],
+            'sources': [{'title':str(i),'url':'https://example.com/notes','rights':'owned','text':'x'*4000} for i in range(4)]})
+        oversized = {'brief': maximum_brief, 'previous': {'transformation': {'body': 'x' * 6000}},
+            'completed_section_titles': {f'chapter_{i}': 't'*200 for i in range(1,12)},
+            'completed_sections': {f'chapter_{i}': {'title':'t'*200,'excerpt':'x'*900} for i in (10,11)}}
+        with patch('open_service_agents.providers.request_json') as request:
+            with self.assertRaisesRegex(ValueError, 'input budget'):
+                Ollama().generate('chapter_12', 'Write the final section', oversized)
+        request.assert_not_called()
+
+    def test_near_full_model_context_is_not_accepted_as_complete(self):
+        response = {'prompt_eval_count': 8192, 'message': {'content': json.dumps({'title':'Section','body':'Incomplete context','citations':['S1']})}}
+        with patch('open_service_agents.providers.request_json', return_value=response):
+            with self.assertRaisesRegex(ValueError, 'context budget'):
+                Ollama().generate('chapter_1', 'Write section', {'brief': self.brief})
+
+    def test_resumed_long_book_uses_latest_two_chapters_in_numeric_order(self):
+        from open_service_agents.pipeline import stages
+
+        class DistinctModel:
+            name = 'ollama'
+            model = 'distinct-test-model'
+
+            def generate(self, stage, instruction, context):
+                if stage == 'chapter_12':
+                    self.context = context
+                return {'title': stage, 'body': 'Original section for ' + stage, 'citations': ['S1']}
+
+        brief = models.brief({**self.brief, 'chapter_count':12})
+        jid = self.store.enqueue(brief, 'ollama')
+        claimed = self.store.claim()
+        for stage in stages(brief):
+            if stage == 'chapter_12':
+                break
+            self.store.save_artifact(claimed, stage, {'title':stage,'body':'Original section for '+stage,'citations':['S1']})
+        self.store.finish(claimed, 'Interrupted for resume test')
+        with self.store.connect() as db:
+            db.execute('UPDATE jobs SET available=0 WHERE id=?', (jid,))
+        model = DistinctModel()
+        with patch('open_service_agents.pipeline.provider', return_value=model):
+            run_one(self.store)
+        self.assertEqual(list(model.context['completed_sections']), ['chapter_10','chapter_11'])
+        self.assertEqual(self.store.job(jid)['state'], 'ready')
 
     def test_http_auth_and_async_submit(self):
         server = make_server(self.store, port=0)
@@ -231,6 +327,10 @@ class Workflows(unittest.TestCase):
         with urllib.request.urlopen(req) as response:
             self.assertEqual(response.status, 202)
             self.assertIn("id", json.load(response))
+        invalid = urllib.request.Request(base + "/v1/jobs", data=b"[]", headers=req.headers)
+        with self.assertRaises(urllib.error.HTTPError) as rejected:
+            urllib.request.urlopen(invalid)
+        self.assertEqual(rejected.exception.code, 400)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,7 @@
 """Editable, escaped product pages and replay-safe public checkout initiation."""
 import hashlib
+from .brand import BRAND_NAME
+from urllib.parse import quote
 import hmac
 import html
 import json
@@ -10,7 +12,6 @@ from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from . import payments
 from .models import identifier, text, email
-from .exports import pdf_available
 
 
 TEMPLATES = (
@@ -54,6 +55,17 @@ def configure(store, data):
         product = db.execute('SELECT * FROM products WHERE id=? AND approved=1', (pid,)).fetchone()
     if not product:
         raise ValueError('Approve a completed product before building its page.')
+    config=_content(data)
+    published = data.get('published') is True
+    if published and data.get('reviewed') is not True:
+        raise ValueError('Confirm editorial, rights and merchant-detail review before publishing.')
+    with store.connect() as db:
+        db.execute('INSERT INTO storefronts VALUES(?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET content=excluded.content,published=excluded.published,updated=excluded.updated',
+                   (pid, json.dumps(config), int(published), time.time()))
+    return {'product_id': pid, 'published': published, 'url': '/p/' + pid}
+
+
+def _content(data):
     blocks = data.get('blocks', [])
     if not isinstance(blocks, list) or not 1 <= len(blocks) <= 12:
         raise ValueError('Add 1-12 page sections.')
@@ -70,13 +82,28 @@ def configure(store, data):
     if template_id not in {t['id'] for t in TEMPLATES}:
         raise ValueError('Unknown page template.')
     config['template_id'] = template_id
-    published = data.get('published') is True
-    if published and data.get('reviewed') is not True:
-        raise ValueError('Confirm editorial, rights and merchant-detail review before publishing.')
+    return config
+
+
+def editor_preview(store,data):
+    """The actual page renderer, with unsaved copy, no persistence and disabled checkout."""
+    pid=identifier(data.get('product_id'))
+    defaults={'headline':'Your product headline','description':'Product description to be completed.',
+              'sample':'Sample to be completed.','support_email':'preview@example.invalid',
+              'seller_name':'Creator edition','refund_policy':'Refund policy to be completed before publication.',
+              'terms':'Sale terms to be completed before publication.'}
+    draft={**data,**{k:data.get(k) or v for k,v in defaults.items()}}
     with store.connect() as db:
-        db.execute('INSERT INTO storefronts VALUES(?,?,?,?) ON CONFLICT(product_id) DO UPDATE SET content=excluded.content,published=excluded.published,updated=excluded.updated',
-                   (pid, json.dumps(config), int(published), time.time()))
-    return {'product_id': pid, 'published': published, 'url': '/p/' + pid}
+        product=db.execute('SELECT * FROM products WHERE id=? AND approved=1',(pid,)).fetchone()
+    if not product:raise ValueError('Choose an approved product before previewing its page.')
+    job=store.job(product['job_id'])
+    from .product_design import for_job,palette_for
+    design=for_job(job)
+    page={**dict(product),'content':_content(draft),'demo':job['provider']=='demo','design':design}
+    raw=render(store,pid,preview=True,editor_page=page).decode()
+    raw=raw.replace('/product-themes.css?product='+pid,'/product-themes.css')
+    sample=render(store,pid,'sample',preview=True,editor_page=page).decode().replace('/product-themes.css?product='+pid,'/product-themes.css')
+    return {'html':raw,'sample_html':sample,'product_id':pid,'colours':palette_for(design) if design else None}
 
 
 def get_page(store, pid, preview=False):
@@ -85,7 +112,9 @@ def get_page(store, pid, preview=False):
         row = db.execute('SELECT s.*,p.amount,p.currency,p.job_id FROM storefronts s JOIN products p ON p.id=s.product_id WHERE s.product_id=? AND p.approved=1', (pid,)).fetchone()
     if not row or (not preview and not row['published']):
         raise ValueError('Product page is unavailable.')
-    return {**dict(row), 'content': json.loads(row['content']), 'demo': store.job(row['job_id'])['provider'] == 'demo'}
+    from .product_design import for_job
+    job=store.job(row['job_id'])
+    return {**dict(row), 'content': json.loads(row['content']), 'demo': job['provider'] == 'demo', 'design':for_job(job)}
 
 
 def checkout_nonce(pid):
@@ -134,10 +163,12 @@ def start_checkout(store, pid, customer, nonce):
         raise
 
 
-def render(store, pid, step='offer', preview=False):
-    page = get_page(store, pid, preview)
+def render(store, pid, step='offer', preview=False, *, editor_page=None):
+    if editor_page is not None and not preview:raise ValueError('Unsaved page data is available only in private preview.')
+    page = editor_page if editor_page is not None else get_page(store, pid, preview)
     config = page['content']
     esc = html.escape
+    contact = esc(quote(config['support_email'], safe='@'))
     root = '/p/' + pid
     if not preview:
         with store.connect() as db:
@@ -151,22 +182,17 @@ def render(store, pid, step='offer', preview=False):
     elif step == 'thanks':
         content = '<h1>Payment confirmation</h1><p>Access is issued only after the payment provider verifies a captured payment. A browser redirect does not grant access. Check your email after payment, or contact support if delivery is delayed.</p>'
     else:
-        content = '<section class="store-hero"><span class="eyebrow">' + esc(config['seller_name']) + '</span><h1>' + esc(config['headline']) + '</h1><p>' + esc(config['description']) + '</p><a href="' + root + '/sample">Read a free sample</a></section>'
+        content = '<section class="store-hero"><span class="eyebrow">' + BRAND_NAME + '</span><h1>' + esc(config['headline']) + '</h1><p>' + esc(config['description']) + '</p></section>'
+        if preview:
+            content += '<p><a href="' + root + '/sample">Read a sample</a></p>'
         for block in config['blocks']:
             content += '<section class="store-section"><h2>' + esc(block['heading']) + '</h2><div class="prose">' + esc(block['body']) + '</div></section>'
-        formats = 'PDF, HTML and Markdown' if pdf_available() else 'HTML and Markdown'
-        content += '<section class="panel"><h2>Get the digital product</h2><p class="store-price">' + esc(page['currency']) + ' ' + f"{page['amount']/100:.2f}" + '</p><p>Delivered as a downloadable ZIP with ' + formats + ' editions.</p>'
-        mode = os.environ.get('OSA_PAYMENT_MODE', 'test')
-        enabled = mode in ('test', 'live') and bool(os.environ.get('RAZORPAY_KEY_ID') and os.environ.get('RAZORPAY_KEY_SECRET'))
-        if page['demo'] or preview or not enabled:
-            content += '<p>Checkout is disabled for this preview or has not been configured.</p>'
-        else:
-            if mode != 'live':
-                content += '<p class="sale-note">Payment-provider test mode. No real purchase.</p>'
-            content += '<form action="/shop/checkout" method="post"><input type="hidden" name="product_id" value="' + pid + '"><input type="hidden" name="nonce" value="' + checkout_nonce(pid) + '"><label>Delivery email<input name="email" type="email" required maxlength="254" autocomplete="email"></label><label class="check"><input type="checkbox" name="terms" value="accepted" required>I accept the sale terms and refund policy below.</label><button>Continue to secure checkout</button></form>'
-        content += '</section>'
-    content += '<section class="store-section"><h2>Refund policy</h2><div class="prose">' + esc(config['refund_policy']) + '</div><h2>Sale terms</h2><div class="prose">' + esc(config['terms']) + '</div><p>Support: <a href="mailto:' + esc(config['support_email']) + '">' + esc(config['support_email']) + '</a></p></section>'
-    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(config['headline']) + '</title><link rel="stylesheet" href="/style.css"></head><body class="store-shell"><main>' + banner + content + '</main></body></html>').encode()
+        content += '<p><a class="button" href="mailto:' + contact + '">Request a discovery call</a></p>'
+    content += '<section class="store-section"><h2>Refund policy</h2><div class="prose">' + esc(config['refund_policy']) + '</div><h2>Sale terms</h2><div class="prose">' + esc(config['terms']) + '</div><p>Support: <a href="mailto:' + contact + '">' + esc(config['support_email']) + '</a></p></section>'
+    design=page['design']
+    theme_link='<link rel="stylesheet" href="/product-themes.css?product='+pid+'">' if design else ''
+    theme_class=' theme-'+design['palette']+' layout-'+design['layout'] if design else ''
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + esc(config['headline']) + '</title><link rel="stylesheet" href="/style.css">'+theme_link+'</head><body class="store-shell'+theme_class+'"><main>' + banner + content + '</main></body></html>').encode()
 
 
 def funnel_bundle(store, pid):
@@ -175,9 +201,13 @@ def funnel_bundle(store, pid):
     result = io.BytesIO()
     with zipfile.ZipFile(result, 'w', zipfile.ZIP_DEFLATED) as archive:
         for step, filename in (('offer','index.html'),('sample','sample.html'),('thanks','thanks.html')):
-            # Portable export disables payment submission; hosted Python routes use real checkout.
-            archive.writestr(filename, render(store, pid, step, preview=True).replace(('/p/'+pid+'/sample').encode(), b'sample.html').replace(('/p/'+pid).encode(), b'index.html').replace(b'href="/style.css"', b'href="style.css"'))
+            # Portable export retains private editor navigation.
+            archive.writestr(filename, render(store, pid, step, preview=True).replace(('/p/'+pid+'/sample').encode(), b'sample.html').replace(('/p/'+pid).encode(), b'index.html').replace(b'href="/style.css"', b'href="style.css"').replace(('href="/product-themes.css?product='+pid+'"').encode(),b'href="product-themes.css"'))
         from pathlib import Path
         archive.writestr('style.css', (Path(__file__).parent / 'web/style.css').read_bytes())
-        archive.writestr('README.txt', 'Portable page preview. Checkout is deliberately disabled in this static export. Use the Python storefront routes with approved merchant credentials for sales.\n')
+        if get_page(store,pid,preview=True)['design']:
+            from .product_design import stylesheet,font_assets,identity_css
+            archive.writestr('product-themes.css',stylesheet()+identity_css(get_page(store,pid,preview=True)['design']))
+            for name,value in font_assets().items():archive.writestr(name,value)
+        archive.writestr('README.txt', 'Portable page preview. Checkout is deliberately disabled in this static export. Arrange payment separately after a project agreement.\n')
     return result.getvalue()

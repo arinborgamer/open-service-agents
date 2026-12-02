@@ -1,7 +1,16 @@
 """Small sequential model calls with durable checkpoints instead of a free-form tool loop."""
 import json
+import re
 from .models import artifact
 from .providers import provider
+
+CREATOR_DIRECTION = (
+    ' Adapt to the supplied creator niche and audience; never assume the creator is educational or a study influencer. '
+    'Gaming, food, fitness, music, photography, fashion, travel, comedy, business and other niches can need different tools. '
+    'Use the creator\'s supplied methods, vocabulary, permitted examples and desired reader result. '
+    'Do not invent a creator story or credentials. If those inputs are absent, state the gap rather than fill it with generic advice. '
+    'Deliver the requested written format; do not pretend actual videos, music tracks, live sessions or software assets were produced.'
+)
 
 STAGES = {
     "opportunity": "Find three concrete product opportunities from supplied evidence. Rank by explicit qualitative criteria, not invented profit probabilities. Select one hypothesis and describe a demand-validation experiment.",
@@ -38,12 +47,28 @@ def run_one(store):
         b = json.loads(job["brief"])
         completed = store.job(job["id"])["artifacts"]
         for stage, instruction in stages(b).items():
+            instruction += CREATOR_DIRECTION
             if stage in completed:
                 continue
             # Keep bounded context; output is checkpointed per stage and reviewed before sale.
             context = {"brief": b, "previous": {k: {"title": v["title"], "body": v["body"][:6000 if k=='transformation' else 500]}
                 for k, v in completed.items() if k in ("opportunity", "creator", "transformation")},
                 'completed_section_titles': {k:v['title'] for k,v in completed.items() if k.startswith('chapter_')}}
+            if stage.startswith('chapter_'):
+                instruction += (' Honor brief.creative_brief: creator voice, signature method, intended reader outcome and exclusions. '
+                    'Write a labelled Worked example with concrete completed inputs, actions and result, grounded in supplied sources; '
+                    'write a labelled Worksheet containing actual reusable fillable fields, not a promise of a missing template. '
+                    'Include a purposeful exercise unique to this chapter. '
+                    'Return a learning object with outcome, exercise, steps (actions), checks (observable success criteria), '
+                    'and concepts (specific ideas connected in this chapter). Steps must be actionable complete sentences; '
+                    'checks must be observable pass/fail statements naming a reader output and its acceptance condition, not vague labels. These must describe the actual chapter, '
+                    'not generic reflection questions. Mark any hypothetical examples as hypothetical.')
+                # A fixed aggregate excerpt budget keeps long books from growing every request.
+                recent_sections = sorted(((k, v) for k, v in completed.items() if k.startswith('chapter_')),
+                                         key=lambda item: int(item[0].split('_')[1]))[-2:]
+                context['completed_sections'] = {k: {'title': v['title'], 'excerpt': v['body'][:900]}
+                    for k, v in recent_sections}
+                instruction += ' Write ONLY this chapter, with its own section title, not a list of product ideas or an entire book. Do not repeat completed sections.'
             if stage in ('brand', 'storefront', 'outreach', 'launch'):
                 context['product_sections'] = {k: {'title': v['title'], 'excerpt': v['body'][:400], 'citations': v['citations']}
                     for k, v in completed.items() if k.startswith('chapter_')}
@@ -53,12 +78,18 @@ def run_one(store):
                 if b.get('selected_outline'):
                     instruction += ' The operator has selected brief.selected_outline; honor that product direction and do not choose a different one.'
                 response = artifact(model.generate(stage, instruction, context), {s["id"] for s in b["sources"]})
+            if stage.startswith('chapter_') and model.name != 'demo':
+                normalized = re.sub(r'\W+', ' ', response['body']).lower().strip()
+                if any(normalized == re.sub(r'\W+', ' ', value['body']).lower().strip()
+                       for key, value in completed.items() if key.startswith('chapter_')):
+                    raise ValueError('Generated chapter repeats an earlier section; it was not saved.')
             response.update({"provider": model.name, "model": model.model, "stage": stage})
             store.save_artifact(job, stage, response)
             completed[stage] = response
         store.finish(job)
     except Exception as exc:
         # Never persist credential-bearing provider response bodies or full HTTP errors.
-        store.finish(job, type(exc).__name__ + ": generation failed; inspect configuration or run a smaller brief")
+        error = (str(exc) if isinstance(exc,ValueError) else 'Gemini generation failed; inspect provider usage before retrying.') if job['provider']=='gemini' else type(exc).__name__ + ': generation failed; inspect configuration or run a smaller brief'
+        store.finish(job, error[:500])
         raise
     return job["id"]

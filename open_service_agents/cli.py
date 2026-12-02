@@ -6,7 +6,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from . import config, models, payments, mail, creative
+from . import config, models, payments, mail, creative, collaboration, artwork
 from .exports import export_job, pdf_export
 from .pipeline import run_one
 from .providers import provider, search
@@ -24,13 +24,18 @@ def main():
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("init", help="Create private local config and random keys.")
     sub.add_parser("doctor", help="Check configuration without showing secrets.")
+    snapshot = sub.add_parser('backup', help='Online snapshot of records, approved files and completed video sheets; no credentials.')
+    snapshot.add_argument('--out', required=True, help='New folder outside the data directory.')
+    recovery = sub.add_parser('restore', help='Verify and restore to a new isolated folder. Does not start services.')
+    recovery.add_argument('backup')
+    recovery.add_argument('--out', required=True)
     outlook = sub.add_parser('outlook-connect', help='Owner-run Microsoft browser sign-in; does not send mail or enable workers.')
     outlook.add_argument('--with-inbox', action='store_true', help='Also request mailbox access for correlated reply monitoring.')
     sub.add_parser('outlook-status', help='Report configuration/cache presence, not token contents.')
     sub.add_parser('outlook-verify', help='Verify Outlook SMTP authentication without sending an email.')
     submit = sub.add_parser("submit")
     submit.add_argument("brief")
-    submit.add_argument("--provider", choices=("demo", "ollama"), default="ollama")
+    submit.add_argument("--provider", choices=("demo", "ollama", "cloudflare", "gemini"), default="ollama")
     submit.add_argument("--key")
     worker = sub.add_parser("worker")
     worker.add_argument("--once", action="store_true")
@@ -39,6 +44,9 @@ def main():
     inbox_worker.add_argument('--once', action='store_true')
     inbox_worker.add_argument('--interval', type=float, default=60)
     sub.add_parser('sync-inbox')
+    reader_worker = sub.add_parser('reader-worker', help='Process permission-recorded video tasks; no mail or payments.')
+    reader_worker.add_argument('--once', action='store_true')
+    reader_worker.add_argument('--interval', type=float, default=5)
     sub.add_parser("jobs")
     inspect = sub.add_parser("show")
     inspect.add_argument("id")
@@ -55,13 +63,13 @@ def main():
     ask = sub.add_parser("ask")
     ask.add_argument("brief")
     ask.add_argument("question")
-    ask.add_argument("--provider", choices=("demo", "ollama"), default="ollama")
+    ask.add_argument("--provider", choices=("demo", "ollama", "cloudflare", "gemini"), default="ollama")
     product = sub.add_parser("approve-product")
     product.add_argument("job_id")
     product.add_argument("id")
     product.add_argument("--amount", type=int, required=True, help="Minor currency units, e.g. 9900 for INR 99.")
     product.add_argument("--currency", default="INR")
-    product.add_argument("--partner-bps", type=int, default=0)
+    product.add_argument("--partner-bps", type=int, default=None, help='Creator basis points; defaults to collaboration terms or 6000 (60%).')
     checkout = sub.add_parser("checkout")
     checkout.add_argument("id")
     checkout.add_argument("email")
@@ -92,6 +100,10 @@ def main():
         if args.command == "init":
             output({"config": config.initialize(args.env_file), "secrets": "generated privately"})
             return
+        if args.command == 'restore':
+            from .operations import restore
+            output(restore(args.backup, args.out))
+            return
         if args.command in ('outlook-connect', 'outlook-status', 'outlook-verify'):
             from . import microsoft_auth
             if args.command == 'outlook-connect':
@@ -109,17 +121,32 @@ def main():
                     "smtp_enabled": os.environ.get("OSA_MAIL_ENABLED") == "true", "search_configured": bool(os.environ.get("BRAVE_API_KEY"))})
             return
         store = Store(args.data)
+        if args.command == 'backup':
+            from .operations import backup
+            output(backup(store, args.out))
+            return
+        if args.command == 'reader-worker':
+            from . import media
+            while True:
+                task_id = media.run_one(store)
+                if task_id or args.once:
+                    output({'video_task':task_id})
+                if args.once:
+                    return
+                time.sleep(max(1,args.interval))
         if args.command == "submit":
             b = models.brief(json.loads(Path(args.brief).read_text(encoding="utf-8-sig")))
             output({"id": store.enqueue(b, args.provider, args.key), "provider": args.provider})
         elif args.command == "worker":
             while True:
                 try:
+                    conversation_id = collaboration.run_one(store)
+                    artwork_id = artwork.run_one(store)
                     task_id = creative.run_one(store)
                     jid = run_one(store) if not task_id else None
                     sent = None  # Independent mail-worker keeps replies responsive during long model jobs.
-                    if jid or task_id or sent or args.once:
-                        output({"completed_job": jid, "creative_task": task_id, "mail": sent})
+                    if jid or task_id or conversation_id or artwork_id or sent or args.once:
+                        output({"completed_job": jid, "creative_task": task_id, "conversation": conversation_id, "artwork":artwork_id, "mail": sent})
                 except Exception as exc:
                     output({"error": type(exc).__name__, "detail": "Check job state and provider configuration; no fixture substitution."})
                     if args.once:

@@ -60,6 +60,8 @@ def create(store, data):
                 db.execute('INSERT INTO mail(id,recipient,subject,body,state,evidence,due) VALUES(?,?,?,?,?,?,?)',
                     (mid, lead['email'], rendered_subject, personalize(body), 'draft', lead['contact_basis'], time.time() + number * delay * 3600))
                 db.execute('INSERT INTO campaign_mail VALUES(?,?,?,?)', (mid, cid, variant + ('-followup' if number else ''), lid))
+                if number:
+                    db.execute('INSERT INTO campaign_followup_delays VALUES(?,?)', (mid, delay * 3600))
     return {'id': cid, 'drafts': len(ids) * (2 if followup else 1), 'state': 'requires individual review'}
 
 

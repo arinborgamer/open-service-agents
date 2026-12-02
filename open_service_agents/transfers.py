@@ -32,6 +32,23 @@ def approve(store, tid, amount, account):
     return {'id':tid,'state':'approved'}
 
 
+def revise(store, tid, account):
+    """Correct an unapproved recipient without changing a submitted transfer."""
+    if not isinstance(account, str) or not re.fullmatch(r'acct_[A-Za-z0-9]{6,40}', account):
+        raise ValueError("Supply the partner's verified Razorpay Linked Account ID.")
+    with store.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute("SELECT * FROM transfers WHERE id=? AND state='draft'", (tid,)).fetchone()
+        if not row:
+            raise ValueError('Only an unapproved transfer draft can change recipient.')
+        receipt = db.execute("SELECT l.partner_share FROM ledger l JOIN orders o ON o.id=l.order_id "
+                             "WHERE l.payment_id=? AND o.state='paid' AND o.mode=?", (row['payment_id'], row['mode'])).fetchone()
+        if not receipt or receipt['partner_share'] != row['amount']:
+            raise ValueError('This receipt was revoked or its accrued share changed.')
+        db.execute('UPDATE transfers SET account=? WHERE id=?', (account, tid))
+    return {'id':tid,'account':account,'amount':row['amount'],'state':'draft'}
+
+
 def send_one(store):
     if os.environ.get('OSA_ROUTE_ENABLED') != 'true':
         return None

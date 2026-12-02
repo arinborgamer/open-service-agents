@@ -22,13 +22,13 @@ Personal Outlook.com users: the optional [Microsoft OAuth connector](docs/OUTLOO
 | Partnership agent | Two email variants per supplied creator, proposed partnership discussion |
 | Launch agent | Funnel brief, ten-story sequence, feedback and measurement plan |
 | Independent adviser | Answers a question using a supplied evidence brief; does not impersonate anyone |
-| Research discovery | Brave search, bounded robots-aware website imports and optional public English caption imports; evidence type and truncation labels |
+| Research discovery | Agent Reach web search (Brave optional), bounded robots-aware website imports and optional public English caption imports; evidence type and truncation labels |
 | Exports | Markdown, readable HTML, product ZIP with edition manifest, funnel graph/brief ZIP; PDF download and inclusion in buyer ZIP when PDF support is installed |
 | Automation | Persistent worker, bounded retries, per-stage checkpoints, authenticated local API |
 | Outreach | Qualified creator shortlist, A/B draft campaigns, per-message review, SMTP scheduling, read-only correlated IMAP replies and directional metrics |
 | Payments | Razorpay Payment Links, raw-body HMAC verification, amount/currency matching, deduplication |
 | Delivery/accounting | Signed downloads; automatic live delivery email queue; refund/dispute revocation; gross shares and separately approved Route transfer submission |
-| Store builder | Three original templates populated from actual product content; edit/reorder sections; preview and publish offer/sample/confirmation pages; public checkout; aggregate page/order counts |
+| Store builder | Three original templates populated from product content. Edit and preview privately, then publish an inquiry page for an approved product. Payment links are issued separately after agreement. |
 
 ## Quick start: no account or API key needed
 
@@ -69,7 +69,7 @@ The default adapter uses Ollama's native `/api/chat`, schema-constrained JSON ou
 
 Create your own brief using `examples/brief.json`. Supply actual source excerpts/notes and URLs, a topic, audience and problem, optional creator records and `chapter_count` from 3 to 12. Brief URLs are citation metadata, not silently scraped pages; the dashboard's explicit import action fetches bounded permitted excerpts. Use owned/licensed/permissioned content when adapting a creator's material. Public references support original paraphrasing, not republishing their text.
 
-`osa discover "your niche query"` uses your `BRAVE_API_KEY` and returns labeled search snippets to review and incorporate into a brief. It does not buy a lead list, scrape Instagram, or invent customer emails. `osa ask examples/brief.json "What evidence should I collect before pricing this?"` runs the independent adviser.
+`osa discover "your niche query"` uses the installed Agent Reach search adapter by default; no Brave key is required. Brave remains an optional provider. The [reader setup guide](docs/READERS.md) covers pinned Agent Reach, watch-for-me and Claude Eyes installations, permission-recorded video tasks and local speech. Discovery results need review; they do not establish buyer intent or contact permission. `osa ask examples/brief.json "What evidence should I collect before pricing this?"` runs the independent adviser.
 
 ## Product and funnel exports
 
@@ -118,7 +118,7 @@ osa record-reply creator@example.com --status interested
 
 ## Automation and deployment
 
-Windows: run `pwsh -NoProfile -File scripts/start-local.ps1 -Python .venv/Scripts/python.exe`. This starts hidden API, generation and mail workers. `scripts/install-autostart.ps1 -Python .venv/Scripts/python.exe` registers the supervisor at your next sign-in. Use `scripts/stop-local.ps1` to stop these processes. Runtime records/logs live under ignored `.local/`. The computer must remain awake, and Ollama must be running separately.
+Windows: open `Open Studio.cmd`, or run `pwsh -NoProfile -File scripts/start-local.ps1`. The project virtual environment is preferred automatically. This starts hidden API, generation, mailbox and video workers. `scripts/install-autostart.ps1` registers the supervisor at your next sign-in. Use `scripts/stop-local.ps1` to stop these process trees. Runtime records/logs live under ignored `.local/`. The computer must remain awake, and Ollama must be running separately. See [Start tomorrow](docs/START-TOMORROW.md) for the remaining owner account steps.
 
 Linux/container:
 

@@ -1,0 +1,15 @@
+# Connect Gemini
+
+Run `Set Up Gemini.cmd` and enter a replacement API key in the masked local field. Do not put it in chat, screenshots, source code or a public repository. The helper checks access to the selected writing model with a GET request; it does not generate anything, test generation quota, determine your billing tier or change Google billing.
+
+Check the project's billing tier and limits in AI Studio before saving. Google AI Pro and Developer API billing are separate. A model that offers a free tier can still be billed when called through a paid project. Free-tier input may be used to improve Google's products; do not send sensitive, confidential or personal information to unpaid services. Use original nonsensitive fixture material for the first check.
+
+After saving, restart Studio and select **Gemini · project quota** in Make or a creator workspace. The adapter uses `gemini-3.5-flash-lite` by default. A different supported writing model can be selected with `OSA_GEMINI_MODEL`. Chapter output passes through the same source/learning validators and editorial diagnostics as other writers. No provider silently substitutes demo content. Generation is checkpointed; transport requests are bounded and are not automatically retried.
+
+For images, the adapter supports `gemini-3.1-flash-lite-image`, one 1K illustration per request, canonicalized before attachment. As checked 29 November 2026, Google lists no free API tier for this image model and approximately $0.0336 output cost per 1K image, plus input/text usage. These are provider prices, not a guaranteed spend cap. Image generation remains off (`OSA_GEMINI_IMAGES_ENABLED=false`) after setup. A separate explicit paid-usage approval is needed before changing that flag. The global artwork queue also limits requests to 12 per hour and does not retry uncertain requests automatically. This is a request-count control, not a dollar budget.
+
+The image provider is saved with each queued task; changing connections cannot switch a queued request to another provider. Revoking paid image access blocks queued Gemini requests at execution. Approved editions remain immutable and require a new draft before artwork can change. Generated artwork needs visual review; no Google watermark-removal step is performed.
+
+Failure messages distinguish rejected access, unavailable model, quota/rate limits, timeouts and malformed/blocked/truncated output. HTTP error bodies and credential-bearing URLs are not saved. A 429 can mean daily quota, project eligibility or rate limits; it is not proof that another key would fix access. No key rotation, account cycling or automatic provider fallback is used.
+
+References: [REST generation API](https://ai.google.dev/api/generate-content), [structured output](https://ai.google.dev/gemini-api/docs/structured-output), [image generation](https://ai.google.dev/gemini-api/docs/image-generation), [pricing](https://ai.google.dev/gemini-api/docs/pricing), [billing](https://ai.google.dev/gemini-api/docs/billing), [terms](https://ai.google.dev/gemini-api/terms).

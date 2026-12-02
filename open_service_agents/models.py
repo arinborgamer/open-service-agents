@@ -17,7 +17,12 @@ def text(value, name, limit=20000):
 
 
 def email(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+", value) or len(value) > 254:
+    if not isinstance(value, str) or len(value) > 254:
+        raise ValueError("Invalid email address.")
+    # One unquoted ASCII mailbox: never a recipient list or an RFC header value.
+    atom = r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+"
+    label = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+    if not re.fullmatch(rf"{atom}(?:\.{atom})*@{label}(?:\.{label})+", value) or len(value.partition('@')[0]) > 64:
         raise ValueError("Invalid email address.")
     return value.lower()
 
@@ -35,6 +40,8 @@ def brief(data):
     if type(count) is not int or not 3 <= count <= 12:
         raise ValueError('Choose 3-12 chapters.')
     clean['chapter_count'] = count
+    if 'creative_brief' in data:
+        clean['creative_brief'] = creative_brief(data['creative_brief'])
     if not isinstance(data.get("sources"), list) or not 1 <= len(data["sources"]) <= 20:
         raise ValueError("Supply 1-20 actual research sources; no invented research.")
     for i, source in enumerate(data["sources"], 1):
@@ -61,6 +68,10 @@ def brief(data):
     if data.get('selected_outline') is not None:
         clean['selected_outline'] = artifact(data['selected_outline'], {s['id'] for s in clean['sources']})
         text(clean['selected_outline']['body'], 'selected outline', 6000)
+    if 'design' in data:
+        from . import product_design
+        seed=clean['creators'][0]['profile_url'] if clean['creators'] else clean['topic']
+        clean['design']=product_design.resolve(data['design'],seed)
     if len(json.dumps(clean, ensure_ascii=False)) > 22000:
         raise ValueError('Total brief metadata and evidence exceed 22000 characters; shorten the brief.')
     return clean
@@ -74,4 +85,32 @@ def artifact(data, source_ids):
     citations = data.get("citations")
     if not isinstance(citations, list) or not citations or any(not isinstance(s, str) or s not in source_ids for s in citations):
         raise ValueError("Artifact must cite supplied source IDs only.")
-    return {"title": title, "body": body, "citations": sorted(set(citations))}
+    clean = {"title": title, "body": body, "citations": sorted(set(citations))}
+    if 'learning' in data:
+        clean['learning'] = learning(data['learning'])
+    return clean
+
+
+def creative_brief(data):
+    if not isinstance(data, dict) or set(data) - {'voice','outcome','signature','visual_direction','avoid'}:
+        raise ValueError('Supply creator voice, reader outcome, signature method, visual direction and things to avoid.')
+    clean = {}
+    for key in ('voice','outcome','signature','visual_direction','avoid'):
+        value = data.get(key, '')
+        if not isinstance(value, str) or len(value) > 800:
+            raise ValueError('Creator direction fields must be text, at most 800 characters each.')
+        clean[key] = value.strip()
+    return clean
+
+
+def learning(data):
+    if not isinstance(data, dict) or set(data) - {'outcome','exercise','steps','checks','concepts'}:
+        raise ValueError('Invalid chapter learning blocks.')
+    clean = {'outcome':text(data.get('outcome'),'chapter outcome',500),
+             'exercise':text(data.get('exercise'),'chapter exercise',1800)}
+    for key, count, limit in (('steps',6,500),('checks',5,500),('concepts',5,120)):
+        items = data.get(key)
+        if not isinstance(items, list) or not 1 <= len(items) <= count:
+            raise ValueError(f'Chapter {key} need 1-{count} entries.')
+        clean[key] = [text(item, key, limit) for item in items]
+    return clean

@@ -41,6 +41,32 @@ def suppress(store, recipient, reason="opt-out"):
         db.execute("UPDATE mail SET state='cancelled' WHERE recipient=? AND state IN ('draft','approved') AND id NOT LIKE 'delivery_%'", (recipient,))
 
 
+def _delivery_body(db, row):
+    """Prepare verified fulfillment or cancel it before any SMTP handoff."""
+    from .payments import prepare_delivery
+    body = prepare_delivery(db, row['id'])
+    if body is None:
+        db.execute("UPDATE mail SET state='cancelled',error='Delivery entitlement is no longer active.' WHERE id=?", (row['id'],))
+        return None
+    db.execute('UPDATE mail SET body=? WHERE id=?', (body, row['id']))
+    return body
+
+
+def _handoff_body(store, mid):
+    """Recheck decisions made while SMTP was connecting, before sending DATA."""
+    with store.connect() as db:
+        db.execute('BEGIN IMMEDIATE')
+        row = db.execute('SELECT * FROM mail WHERE id=?', (mid,)).fetchone()
+        if not row or row['state'] != 'sending':
+            return None
+        if mid.startswith('delivery_'):
+            return _delivery_body(db, row)
+        if db.execute('SELECT 1 FROM suppressions WHERE email=?', (row['recipient'],)).fetchone():
+            db.execute("UPDATE mail SET state='cancelled',error='Recipient replied or opted out before SMTP handoff.' WHERE id=?", (mid,))
+            return None
+        return row['body']
+
+
 def send_one(store):
     if os.environ.get("OSA_MAIL_ENABLED") != "true":
         return None
@@ -62,14 +88,26 @@ def send_one(store):
         count = db.execute("SELECT COUNT(*) FROM mail WHERE state IN ('sending','sent','uncertain') AND sent>?", (time.time() - 86400,)).fetchone()[0]
         if count >= int(os.environ.get("OSA_MAIL_DAILY_LIMIT", "10")):
             return None
-        row = db.execute("""SELECT m.* FROM mail m WHERE state='approved' AND due<=?
+        for _ in range(100):
+            row = db.execute("""SELECT m.* FROM mail m WHERE state='approved' AND due<=?
             AND (id LIKE 'delivery_%' OR recipient NOT IN (SELECT email FROM suppressions))
             AND NOT EXISTS (SELECT 1 FROM campaign_mail follow WHERE follow.mail_id=m.id AND follow.variant LIKE '%-followup'
                 AND NOT EXISTS (SELECT 1 FROM campaign_mail first JOIN mail initial ON initial.id=first.mail_id
                     WHERE first.campaign_id=follow.campaign_id AND first.lead_id=follow.lead_id
-                    AND first.variant IN ('A','B') AND initial.state='sent'))
-            ORDER BY due LIMIT 1""", (time.time(),)).fetchone()
-        if not row:
+                    AND first.variant IN ('A','B') AND initial.state='sent'
+                    AND initial.sent + COALESCE((SELECT delay_seconds FROM campaign_followup_delays WHERE mail_id=m.id),
+                        MAX(86400,m.due-initial.due))<=?))
+            ORDER BY due LIMIT 1""", (time.time(), time.time())).fetchone()
+            if not row:
+                return None
+            try:
+                email(row['recipient'])
+            except ValueError:
+                db.execute("UPDATE mail SET state='cancelled',error='Recipient must be one valid email address.' WHERE id=?", (row['id'],))
+                continue
+            if not row['id'].startswith('delivery_') or _delivery_body(db, row) is not None:
+                break
+        else:
             return None
         # A process death after this point is 'sending', never automatically retried.
         db.execute("UPDATE mail SET state='sending',sent=? WHERE id=?", (time.time(), row["id"]))
@@ -80,7 +118,7 @@ def send_one(store):
     message["Message-ID"] = f"<{row['id']}@{sender.split('@')[1]}>"
     with store.connect() as db:
         db.execute('INSERT OR REPLACE INTO mail_headers VALUES(?,?)', (row['id'], message['Message-ID']))
-    message.set_content(row["body"] + "\n\nReply to this email if you do not want further messages.")
+    skipped = False
     try:
         with smtplib.SMTP(os.environ["OSA_SMTP_HOST"], int(os.environ.get("OSA_SMTP_PORT", "587")), timeout=30) as client:
             client.starttls(context=ssl.create_default_context())
@@ -88,10 +126,17 @@ def send_one(store):
                 client.auth('XOAUTH2', lambda challenge=None: oauth if challenge is None else '')
             else:
                 client.login(os.environ["OSA_SMTP_USER"], os.environ["OSA_SMTP_PASSWORD"])
-            client.send_message(message)
-        state, error = "sent", None
+            body = _handoff_body(store, row['id'])
+            if body is None:
+                skipped = True
+            else:
+                message.set_content(body + ('' if row['id'].startswith('delivery_') else
+                    "\n\nReply to this email if you do not want further messages."))
+                client.send_message(message)
+        state, error = ('cancelled' if skipped else 'sent'), None
     except Exception:
-        state, error = "uncertain", "SMTP outcome uncertain; inspect provider before retrying manually."
+        state, error = ('cancelled', None) if skipped else ("uncertain", "SMTP outcome uncertain; inspect provider before retrying manually.")
     with store.connect() as db:
-        db.execute("UPDATE mail SET state=?,error=? WHERE id=?", (state, error, row["id"]))
+        db.execute("UPDATE mail SET state=?,error=?,sent=CASE WHEN ?='sent' THEN ? ELSE sent END WHERE id=? AND state='sending'",
+                   (state, error, state, time.time(), row["id"]))
     return {"id": row["id"], "state": state}
